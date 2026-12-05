@@ -3,9 +3,12 @@
    Every colour comes from a variable below, so a theme is one set of values. */
 
 /* ---------------------------------------------------------------------------
-   1. Theme colours (light). The dark set is added with the theme toggle.
+   1. Theme colours. Light is the default; [data-theme="dark"] on <html>
+      swaps in the dark set below. The theme toggle only changes that one
+      attribute - every colour on the page follows automatically.
    --------------------------------------------------------------------------- */
 :root {
+  color-scheme: light;                 /* browser-drawn parts (scrollbars, inputs) */
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Outfit", "Inter", system-ui, sans-serif;
 
@@ -21,6 +24,24 @@
   --field-border: #E2E0DC;
   --accent: #D92D27;
   --accent-text: #FFFFFF;
+  --sweep: #D92D27;                    /* colour of the line in the theme sweep */
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page-bg: #F4E7C6;
+  --rail: #050505;
+  --rail-text: #FFFFFF;
+  --mid: #1C1C1C;
+  --mid-text: #F4F4F4;
+  --mid-muted: #A9A9A9;
+  --main: #0A0A0A;
+  --main-text: #F5F5F5;
+  --muted: #A3A3A3;
+  --field-border: #3A3A3A;
+  --accent: #FFFFFF;
+  --accent-text: #111111;
+  --sweep: #B8860B;     /* wave glow: dark gold, visible on the cream border */
 }
 
 /* ---------------------------------------------------------------------------
@@ -47,7 +68,12 @@ body {
 }
 
 /* ---------------------------------------------------------------------------
-   3. Layout: dark rail | middle panel | main panel (overlapping, rounded)
+   3. Layout: three stacked cards, like a deck
+      .shell (black)  holds the rail, and sits at the back
+      .stage (grey)   sits on the black card, holds both panels
+      .panel-main (white) sits on the grey card
+      Each card runs all the way to the right edge, so under every rounded
+      corner you see the card behind it - never a square edge.
    --------------------------------------------------------------------------- */
 .shell {
   max-width: 1400px;
@@ -55,14 +81,13 @@ body {
   margin: 0 auto;
   display: flex;
   align-items: stretch;
+  border-radius: 36px;
+  background: var(--rail);
 }
 
 .rail {
   flex: 0 0 88px;
-  margin-right: -24px;                 /* tucks under the middle panel */
-  padding: 28px 24px 28px 0;
-  border-radius: 36px 0 0 36px;
-  background: var(--rail);
+  padding: 28px 0;
   color: var(--rail-text);
   display: flex;
   flex-direction: column;
@@ -82,21 +107,26 @@ body {
 }
 .rail-btn.active { border-color: var(--rail-text); }
 .rail-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.theme-btn { border-radius: 50%; border-color: #5A5A5A; }
 
-.panel-mid {
-  position: relative; z-index: 1;
-  flex: 0 1 330px;
-  min-width: 280px;
-  margin-right: -28px;                 /* tucks under the main panel */
-  padding: 36px 58px 36px 30px;
+.stage {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
   border-radius: 36px;
   background: var(--mid);
+}
+
+.panel-mid {
+  flex: 0 1 330px;
+  min-width: 260px;
+  padding: 36px 30px;
   color: var(--mid-text);
   display: flex; flex-direction: column; gap: 26px;
 }
 
 .panel-main {
-  position: relative; z-index: 2;
   flex: 1 1 auto;
   min-width: 0;
   padding: 32px 40px 40px;
@@ -108,18 +138,47 @@ body {
 .status { margin: 0; color: var(--muted); }
 
 /* ---------------------------------------------------------------------------
-   4. Narrow screens: the three panels stack, the rail becomes a top bar
+   4. Theme wave (light <-> dark)
+   [AI-GENERATED] Dark / Light Mode switch code and math are written by an LLM.
+   Uses the browser's View Transitions API: it pictures the page in the old
+   theme, switches the theme, then uncovers the new theme as a circle growing
+   out of the toggle button. Where the circle touches the screen border, the
+   border glows; once the whole border is lit it holds briefly, then fades.
+   Everything is animated from app.js (toggleTheme). Browsers without the API,
+   or users who prefer reduced motion, get an instant switch instead.
+   --------------------------------------------------------------------------- */
+
+/* Switch off the browser's default cross-fades: app.js animates every part. */
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* The four glowing screen edges. They only exist during the wave, and only
+   become visible (.is-on) in the new picture, never the old one. */
+.theme-edge {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0;
+  --glow: color-mix(in srgb, var(--sweep) 35%, transparent);
+}
+.theme-edge.is-on { opacity: 1; }
+.theme-edge--top    { top: 0;    left: 0; right: 0;  height: 18px; background: linear-gradient(to bottom, var(--sweep) 0 2px, var(--glow) 2px, transparent 18px); }
+.theme-edge--bottom { bottom: 0; left: 0; right: 0;  height: 18px; background: linear-gradient(to top,    var(--sweep) 0 2px, var(--glow) 2px, transparent 18px); }
+.theme-edge--left   { left: 0;   top: 0;  bottom: 0; width: 18px;  background: linear-gradient(to right,  var(--sweep) 0 2px, var(--glow) 2px, transparent 18px); }
+.theme-edge--right  { right: 0;  top: 0;  bottom: 0; width: 18px;  background: linear-gradient(to left,   var(--sweep) 0 2px, var(--glow) 2px, transparent 18px); }
+
+/* ---------------------------------------------------------------------------
+   5. Narrow screens: the cards stack; the rail becomes a top bar
    --------------------------------------------------------------------------- */
 @media (max-width: 900px) {
   body { padding: 12px; }
-  .shell { flex-direction: column; min-height: 0; }
-  .rail, .panel-mid, .panel-main { flex: none; }   /* sizes came from the row layout */
-  .rail {
-    flex-direction: row;
-    margin: 0 0 -24px;
-    padding: 12px 18px 36px;
-    border-radius: 24px 24px 0 0;
-  }
-  .panel-mid { margin: 0 0 -28px; padding: 28px 22px 56px; min-width: 0; }
-  .panel-main { padding: 24px 18px; }
+  .shell { flex-direction: column; min-height: 0; border-radius: 24px; }
+  .rail, .stage, .panel-mid, .panel-main { flex: none; }  /* sizes came from the row layout */
+  .rail { flex-direction: row; padding: 12px 18px; }
+  .stage { flex-direction: column; border-radius: 24px; }
+  .panel-mid { min-width: 0; padding: 28px 22px; }
+  .panel-main { padding: 24px 18px; border-radius: 24px; }
 }
