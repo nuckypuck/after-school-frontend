@@ -1,0 +1,9 @@
+/* fonts.css - local copies of the two typefaces (SIL Open Font License 1.1,
+   see LICENSE-Inter-OFL.txt and LICENSE-Outfit-OFL.txt). Latin characters only.
+   font-display: swap shows text in a fallback font until these have loaded. */
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap; src: url("inter-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: swap; src: url("inter-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap; src: url("inter-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Outfit"; font-style: normal; font-weight: 300; font-display: swap; src: url("outfit-latin-300-normal.woff2") format("woff2"); }
+@font-face { font-family: "Outfit"; font-style: normal; font-weight: 400; font-display: swap; src: url("outfit-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Outfit"; font-style: normal; font-weight: 500; font-display: swap; src: url("outfit-latin-500-normal.woff2") format("woff2"); }

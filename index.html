@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>After-School Lessons</title>
+  <meta name="description" content="Book after-school lessons across North London. CST3144 coursework (M00949455).">
+
+  <!-- Start connecting to my API early so the first request is quicker -->
+  <link rel="preconnect" href="https://m00949455-after-school.onrender.com">
+
+  <!-- Styles: Bootstrap first, then my own (so mine win) -->
+  <link rel="stylesheet" href="vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <link rel="stylesheet" href="styles.css">
+
+  <!-- Scripts: "defer" runs them in this order after the page is read -->
+  <script src="vendor/vue.global.prod.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+
+<!-- Everything inside #app is controlled by Vue (see app.js) -->
+<div id="app" class="shell" v-cloak>
+
+  <!-- ===== Rail: main navigation ===== -->
+  <nav class="rail" aria-label="Main">
+    <div class="rail-logo" aria-hidden="true"></div>
+
+    <button type="button" class="rail-btn" :class="{ active: page === 'lessons' }"
+            aria-label="Lessons" @click="page = 'lessons'">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+    </button>
+
+    <!-- Cart: disabled until something is in the cart (added in a later step) -->
+    <button type="button" class="rail-btn" aria-label="Cart (empty)" disabled>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l3 12h11l2-8H6.5"/></svg>
+    </button>
+
+    <div class="rail-spacer"></div>
+  </nav>
+
+  <!-- ===== Middle panel: page title (sort + teachers come later) ===== -->
+  <aside class="panel-mid" aria-label="Page controls">
+    <h1 class="display">Lessons</h1>
+  </aside>
+
+  <!-- ===== Main panel: lesson list (comes in the next step) ===== -->
+  <main class="panel-main">
+    <p class="status" role="status">Lessons will appear here. Using API: {{ apiLabel }}</p>
+  </main>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,125 @@
+/* styles.css - CST3144 After-School Lessons (M00949455)
+   Loaded AFTER Bootstrap, so these rules win where both style the same thing.
+   Every colour comes from a variable below, so a theme is one set of values. */
+
+/* ---------------------------------------------------------------------------
+   1. Theme colours (light). The dark set is added with the theme toggle.
+   --------------------------------------------------------------------------- */
+:root {
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Outfit", "Inter", system-ui, sans-serif;
+
+  --page-bg: #ECE9E4;
+  --rail: #0D0D0D;
+  --rail-text: #FFFFFF;
+  --mid: #DDD6CF;
+  --mid-text: #1B1717;
+  --mid-muted: #5A514D;
+  --main: #FFFFFF;
+  --main-text: #141414;
+  --muted: #5F5F66;
+  --field-border: #E2E0DC;
+  --accent: #D92D27;
+  --accent-text: #FFFFFF;
+}
+
+/* ---------------------------------------------------------------------------
+   2. Page basics
+   --------------------------------------------------------------------------- */
+[v-cloak] { display: none; }          /* hide {{ }} until Vue has started */
+
+body {
+  margin: 0;
+  padding: 40px 32px;
+  background: var(--page-bg);
+  color: var(--main-text);
+  font-family: var(--font-body);
+}
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.display {                             /* the big thin headings */
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: clamp(40px, 5vw, 56px);
+  line-height: 1;
+}
+
+/* ---------------------------------------------------------------------------
+   3. Layout: dark rail | middle panel | main panel (overlapping, rounded)
+   --------------------------------------------------------------------------- */
+.shell {
+  max-width: 1400px;
+  min-height: calc(100vh - 80px);
+  margin: 0 auto;
+  display: flex;
+  align-items: stretch;
+}
+
+.rail {
+  flex: 0 0 88px;
+  margin-right: -24px;                 /* tucks under the middle panel */
+  padding: 28px 24px 28px 0;
+  border-radius: 36px 0 0 36px;
+  background: var(--rail);
+  color: var(--rail-text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+}
+.rail-logo { width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--accent); }
+.rail-spacer { flex: 1; }
+.rail-btn {
+  position: relative;
+  width: 44px; height: 44px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--rail-text);
+  display: flex; align-items: center; justify-content: center;
+}
+.rail-btn.active { border-color: var(--rail-text); }
+.rail-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.panel-mid {
+  position: relative; z-index: 1;
+  flex: 0 1 330px;
+  min-width: 280px;
+  margin-right: -28px;                 /* tucks under the main panel */
+  padding: 36px 58px 36px 30px;
+  border-radius: 36px;
+  background: var(--mid);
+  color: var(--mid-text);
+  display: flex; flex-direction: column; gap: 26px;
+}
+
+.panel-main {
+  position: relative; z-index: 2;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 32px 40px 40px;
+  border-radius: 36px;
+  background: var(--main);
+  color: var(--main-text);
+}
+
+.status { margin: 0; color: var(--muted); }
+
+/* ---------------------------------------------------------------------------
+   4. Narrow screens: the three panels stack, the rail becomes a top bar
+   --------------------------------------------------------------------------- */
+@media (max-width: 900px) {
+  body { padding: 12px; }
+  .shell { flex-direction: column; min-height: 0; }
+  .rail, .panel-mid, .panel-main { flex: none; }   /* sizes came from the row layout */
+  .rail {
+    flex-direction: row;
+    margin: 0 0 -24px;
+    padding: 12px 18px 36px;
+    border-radius: 24px 24px 0 0;
+  }
+  .panel-mid { margin: 0 0 -28px; padding: 28px 22px 56px; min-width: 0; }
+  .panel-main { padding: 24px 18px; }
+}
