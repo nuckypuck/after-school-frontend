@@ -40,13 +40,18 @@
     <div class="rail-logo" aria-hidden="true"></div>
 
     <button type="button" class="rail-btn" :class="{ active: page === 'lessons' }"
-            aria-label="Lessons" @click="page = 'lessons'">
+            aria-label="Lessons" :aria-current="page === 'lessons' ? 'page' : null"
+            @click="page = 'lessons'">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
     </button>
 
-    <!-- Cart: disabled until something is in the cart (added in a later step) -->
-    <button type="button" class="rail-btn" aria-label="Cart (empty)" disabled>
+    <!-- Cart: disabled until something is in the cart; switches between
+         the cart page and the lessons page -->
+    <button type="button" class="rail-btn" :class="{ active: page === 'cart' }"
+            :disabled="cartCount === 0" :aria-label="cartLabel"
+            :aria-current="page === 'cart' ? 'page' : null" @click="toggleCart">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l3 12h11l2-8H6.5"/></svg>
+      <span v-if="cartCount > 0" class="cart-badge" aria-hidden="true">{{ cartCount }}</span>
     </button>
 
     <div class="rail-spacer"></div>
@@ -62,8 +67,12 @@
   <!-- ===== Stage: the grey card that holds the two panels ===== -->
   <div class="stage">
 
-    <!-- Middle panel: page title (sort + teachers come later) -->
-    <aside class="panel-mid" aria-label="Page controls">
+    <!-- Middle panel: lesson page = title + sort; cart page = the cart -->
+    <aside class="panel-mid" :class="{ 'panel-mid--wide': page === 'cart' }"
+           :aria-label="page === 'cart' ? 'Cart' : 'Page controls'">
+
+      <!-- ===== Lessons page: title and sort ===== -->
+      <div class="page" v-show="page === 'lessons'">
       <h1 class="display">Lessons</h1>
 
       <!-- Sort: one button per attribute, plus ascending / descending -->
@@ -84,10 +93,49 @@
                   @click="setSort(sortKey, 'desc')">Descending <span aria-hidden="true">&darr;</span></button>
         </div>
       </div>
+      </div>
+
+      <!-- ===== Cart page: every lesson in the cart ===== -->
+      <div class="page" v-show="page === 'cart'">
+        <h1 class="display">Cart</h1>
+        <p class="cart-summary">{{ cartSummary }}</p>
+
+        <div class="cart-item" v-for="item in cartItems" :key="item.key" data-wave>
+          <div class="cart-item-top">
+            <img v-if="item.lesson.iconStep < item.lesson.iconSources.length"
+                 class="cart-icon"
+                 :src="item.lesson.iconSources[item.lesson.iconStep]"
+                 :alt="item.lesson.topicText + ' lesson icon'"
+                 width="44" height="44" decoding="async"
+                 @error="item.lesson.iconStep++">
+            <span v-else class="cart-icon lesson-icon--badge" role="img"
+                  :aria-label="item.lesson.badgeLabel">{{ item.lesson.badge }}</span>
+            <div class="cart-item-text">
+              <h2 class="cart-item-topic">{{ item.lesson.topicText }} <span class="cart-qty">&times; {{ item.spaces }}</span></h2>
+              <p class="cart-item-where">{{ item.lesson.locationText }} &middot; {{ priceText(item.lesson.priceValue) }} each</p>
+            </div>
+            <span class="cart-item-total">{{ priceText(lineTotal(item)) }}</span>
+          </div>
+          <div class="cart-item-actions">
+            <button type="button" class="tile-btn" @click="removeOne(item)"
+                    :aria-label="'Remove one ' + item.lesson.topicText + ' space'">&minus;1</button>
+            <button type="button" class="tile-btn" @click="removeAll(item)"
+                    :aria-label="'Remove ' + item.lesson.topicText + ' from the cart'">Remove</button>
+          </div>
+        </div>
+
+        <div class="cart-total">
+          <span>Total</span>
+          <span class="cart-total-value">{{ priceText(cartTotal) }}</span>
+        </div>
+      </div>
     </aside>
 
-    <!-- Main panel: lesson list -->
+    <!-- Main panel: lesson page = lesson cards; cart page = checkout -->
     <main class="panel-main">
+
+      <!-- ===== Lessons page ===== -->
+      <div class="page page--fill" v-show="page === 'lessons'">
 
       <!-- Loading / error / empty messages (read out by screen readers) -->
       <div class="status" role="status" aria-live="polite">
@@ -102,7 +150,9 @@
 
       <!-- Lesson cards: one per lesson, made by v-for -->
       <div class="lesson-grid" v-if="loadState === 'ready'">
-        <article class="lesson-card" v-for="lesson in sortedLessons" :key="lesson.key" data-wave>
+        <article class="lesson-card" v-for="lesson in sortedLessons" :key="lesson.key"
+                 :class="{ 'is-full': lesson.spaceValue === 0 }"
+                 :style="{ '--fill': fillFraction(lesson) }" data-wave>
           <div class="lesson-top">
             <!-- Image from my back-end; if it fails, the next source is tried,
                  then a badge made from the subject's first letters -->
@@ -114,15 +164,30 @@
                  @error="lesson.iconStep++">
             <span v-else class="lesson-icon lesson-icon--badge" role="img"
                   :aria-label="lesson.badgeLabel">{{ lesson.badge }}</span>
-            <span class="lesson-spaces">{{ spacesText(lesson.spaceValue) }}</span>
+            <span v-if="lesson.spaceValue === 0" class="full-pill">Full</span>
+            <span v-else class="lesson-spaces">{{ spacesText(lesson.spaceValue) }}</span>
           </div>
           <div>
             <h2 class="lesson-topic">{{ lesson.topicText }}</h2>
             <p class="lesson-location">{{ lesson.locationText }}</p>
           </div>
-          <p class="lesson-price">{{ priceText(lesson.priceValue) }}</p>
+          <div class="lesson-bottom">
+            <p class="lesson-price">{{ priceText(lesson.priceValue) }}</p>
+            <button type="button" class="add-btn" :disabled="!canAdd(lesson)"
+                    @click="addToCart(lesson)"
+                    :aria-label="'Add ' + lesson.topicText + ' to cart'">Add to cart</button>
+          </div>
         </article>
       </div>
+      </div>
+
+      <!-- ===== Cart page: checkout (form comes in the next steps) ===== -->
+      <div class="page" v-show="page === 'cart'">
+        <h2 class="display display--sub">Checkout</h2>
+      </div>
+
+      <!-- Short spoken messages for screen readers, e.g. "Maths added to cart" -->
+      <p class="visually-hidden" role="status" aria-live="polite">{{ announcement }}</p>
 
     </main>
 

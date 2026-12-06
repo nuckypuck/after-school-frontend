@@ -33,6 +33,15 @@
   --chip-border: #8E847F;
   --chip-on-bg: #FFFFFF;
   --chip-on-text: #141414;
+  --tile: #2F2826;
+  --tile-border: #6A605C;
+  --button-bg: #FFFFFF;
+  --button-text: #141414;
+  --disabled-bg: #CFC8C4;
+  --disabled-text: #4A423F;
+  --full: #D92D27;
+  --full-text: #FFFFFF;
+  --space-fill: color-mix(in srgb, #D92D27 28%, #3A3230);
 }
 
 :root[data-theme="dark"] {
@@ -58,6 +67,15 @@
   --chip-border: #5A5A5A;
   --chip-on-bg: #FFFFFF;
   --chip-on-text: #111111;
+  --tile: #2A2A2A;
+  --tile-border: #5A5A5A;
+  --button-bg: #FFFFFF;
+  --button-text: #141414;
+  --disabled-bg: #2E2E2E;
+  --disabled-text: #9A9A9A;
+  --full: #FF5A4F;
+  --full-text: #111111;
+  --space-fill: color-mix(in srgb, #FFFFFF 12%, #1B1B1B);
 }
 
 /* ---------------------------------------------------------------------------
@@ -177,6 +195,8 @@ body {
   font-weight: 500;
 }
 
+.panel-mid--wide { flex-basis: 420px; min-width: 320px; }  /* cart page needs more room */
+
 /* Loading / error / empty messages: centred in the white panel */
 .status {
   flex: 1;
@@ -199,6 +219,27 @@ body {
   color: var(--accent-text);
   font-size: 16px;                     /* keeps its size; the message above is bigger */
   font-weight: 600;
+}
+
+/* A page's content inside a panel (lessons page / cart page) */
+.page { display: flex; flex-direction: column; gap: 22px; }
+.page--fill { flex: 1; gap: 0; }
+.display--sub { font-size: clamp(32px, 4vw, 44px); }
+
+/* Hidden on screen, still read out by screen readers */
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* Cart badge on the rail button */
+.cart-badge {
+  position: absolute; top: -4px; right: -6px;
+  min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 11px; font-weight: 600; line-height: 18px; text-align: center;
 }
 
 /* Lesson cards */
@@ -230,7 +271,85 @@ body {
 .lesson-spaces { font-size: 13px; color: var(--card-muted); }
 .lesson-topic { margin: 0; font: 400 24px/1.2 var(--font-display); }
 .lesson-location { margin: 2px 0 0; font-size: 14px; color: var(--card-muted); }
-.lesson-price { margin: auto 0 0; font: 400 22px var(--font-display); }
+.lesson-bottom {
+  margin-top: auto;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.lesson-price { margin: 0; font: 400 22px var(--font-display); }
+.add-btn {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--button-bg);
+  color: var(--button-text);
+  font-size: 14px; font-weight: 600;
+}
+.add-btn:disabled { background: var(--disabled-bg); color: var(--disabled-text); cursor: not-allowed; }
+
+/* Full lessons: red label and a faded card */
+.full-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--full);
+  color: var(--full-text);
+  font-size: 12px; font-weight: 700; letter-spacing: 0.02em;
+}
+.lesson-card.is-full > :not(.lesson-top) { opacity: 0.6; }
+
+/* [AI-GENERATED] Lesson spaces fill effect code and math are written by an LLM.
+   The card's background fills from the left by the share of spaces left
+   (--fill, 0 to 1, set by app.js), with a bright line at its edge. Changes
+   glide quickly to the new amount. */
+.lesson-card { position: relative; isolation: isolate; overflow: hidden; }
+.lesson-card::before {
+  content: "";
+  position: absolute; inset: 0;
+  z-index: -1;
+  background: var(--space-fill);
+  border-right: 2px solid color-mix(in srgb, var(--full) 70%, transparent);
+  transform-origin: left;
+  transform: scaleX(var(--fill, 0));
+  transition: transform 250ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lesson-card::before { transition: none; }
+}
+/* [AI-GENERATED] end of fill effect. */
+
+/* Cart page (middle panel) */
+.cart-summary { margin: -10px 0 0; font-size: 14px; }
+.cart-item {
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--tile);
+  color: #FFFFFF;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.cart-item-top { display: flex; align-items: center; gap: 12px; }
+.cart-icon { width: 44px; height: 44px; flex: none; border-radius: 12px; }
+.cart-item-text { flex: 1; min-width: 0; }
+.cart-item-topic { margin: 0; font: 400 21px/1.2 var(--font-display); }
+.cart-qty, .cart-item-where { color: #D2C9C5; }
+.cart-item-where { margin: 0; font-size: 13px; }
+.cart-item-total { font: 400 20px var(--font-display); }
+.cart-item-actions { display: flex; gap: 8px; }
+.tile-btn {
+  min-height: 40px; min-width: 52px;
+  padding: 0 16px;
+  border: 1px solid var(--tile-border);
+  border-radius: 12px;
+  background: transparent;
+  color: #FFFFFF;
+  font-size: 14px; font-weight: 600;
+}
+.cart-total {
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding-top: 16px;
+  border-top: 1px solid var(--chip-border);
+  font-size: 15px; font-weight: 500;
+}
+.cart-total-value { font: 300 34px var(--font-display); }
 
 /* ---------------------------------------------------------------------------
    4. Theme wave (light <-> dark)
@@ -275,7 +394,7 @@ body {
   .rail { overflow: visible; }
   /* The top bar stays put; both panels scroll together underneath it */
   .stage { flex: 1 1 auto; flex-direction: column; overflow-y: auto; border-radius: 24px 24px 0 0; }
-  .panel-mid { min-width: 0; padding: 28px 22px; overflow: visible; }
+  .panel-mid, .panel-mid--wide { min-width: 0; padding: 28px 22px; overflow: visible; }
   .panel-main { flex: 1 0 auto; padding: 24px 18px; overflow: visible; border-radius: 24px 24px 0 0; }
   .status { min-height: 240px; }
 }

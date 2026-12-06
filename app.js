@@ -45,7 +45,7 @@ const WAVE_EASING = `cubic-bezier(${WAVE_CURVE.join(", ")})`;
 
 // Elements that bounce as the wave passes them (later steps add lesson
 // cards etc. by giving them the data-wave attribute).
-const WAVE_SELECTOR = ".rail > *, .panel-mid > *, .panel-main > *, [data-wave]";
+const WAVE_SELECTOR = ".rail > *, .page > *, [data-wave]";
 
 // A CSS cubic-bezier is a curve of points (x = time, y = progress), both
 // rising from 0 to 1 as the curve parameter s goes from 0 to 1.
@@ -188,6 +188,7 @@ function prepareLesson(raw, index) {
     locationText: cleanText(raw.location) || "Location unavailable",
     priceValue: price !== null && price >= 0 ? price : null,
     spaceValue: space !== null && space >= 0 ? Math.floor(space) : null,
+    startSpace: space !== null && space >= 0 ? Math.floor(space) : null, // spaces when loaded
     iconSources,
     iconStep: 0, // which source is being tried; past the end = badge
     // Last resort for the icon: first two letters of the subject, or "?"
@@ -214,11 +215,49 @@ const app = Vue.createApp({
       sortOptions: SORT_OPTIONS,
       sortKey: "topic",     // "topic", "location", "price" or "space"
       sortOrder: "asc",     // "asc" or "desc"
+      cart: [],             // [{ key, spaces }] in the order first added
+      announcement: "",     // short message read out by screen readers
     };
   },
 
   // Values worked out from the state.
   computed: {
+    // Each cart entry with its lesson attached (for the cart page).
+    cartItems() {
+      return this.cart
+        .map((item) => ({ ...item, lesson: this.lessons.find((l) => l.key === item.key) }))
+        .filter((item) => item.lesson);
+    },
+
+    // Total spaces in the cart (the number on the cart badge).
+    cartCount() {
+      return this.cart.reduce((total, item) => total + item.spaces, 0);
+    },
+
+    // Total price, or null if any lesson in the cart has no price.
+    cartTotal() {
+      let total = 0;
+      for (const item of this.cartItems) {
+        const line = this.lineTotal(item);
+        if (line === null) return null;
+        total += line;
+      }
+      return total;
+    },
+
+    // "3 spaces in 2 lessons"
+    cartSummary() {
+      const spaces = `${this.cartCount} ${this.cartCount === 1 ? "space" : "spaces"}`;
+      const lessons = `${this.cart.length} ${this.cart.length === 1 ? "lesson" : "lessons"}`;
+      return `${spaces} in ${lessons}`;
+    },
+
+    // Screen-reader label for the cart button, e.g. "Cart, 3 spaces"
+    cartLabel() {
+      if (this.cartCount === 0) return "Cart (empty)";
+      return `Cart, ${this.cartCount} ${this.cartCount === 1 ? "space" : "spaces"}`;
+    },
+
     // The lessons in the chosen order. Sorts a copy, so `lessons` itself
     // stays in the order the API sent them.
     sortedLessons() {
@@ -282,6 +321,67 @@ const app = Vue.createApp({
       this.sortKey = key;
       this.sortOrder = order;
     },
+
+    // Only lessons with a known number of spaces above 0 can be added.
+    canAdd(lesson) {
+      return lesson.spaceValue !== null && lesson.spaceValue > 0;
+    },
+
+    // Add one space of a lesson to the cart, taking one off its spaces.
+    addToCart(lesson) {
+      if (!this.canAdd(lesson)) return;
+      lesson.spaceValue--;
+      const item = this.cart.find((i) => i.key === lesson.key);
+      if (item) item.spaces++;
+      else this.cart.push({ key: lesson.key, spaces: 1 });
+      this.announcement = `${lesson.topicText} added to cart`;
+    },
+
+    // Take one space of a lesson out of the cart, giving it back to the lesson.
+    removeOne(item) {
+      const entry = this.cart.find((i) => i.key === item.key);
+      if (!entry) return;
+      item.lesson.spaceValue++;
+      entry.spaces--;
+      if (entry.spaces === 0) this.cart = this.cart.filter((i) => i !== entry);
+      this.afterRemove(`One ${item.lesson.topicText} space removed`);
+    },
+
+    // Take a whole lesson out of the cart, giving all its spaces back.
+    removeAll(item) {
+      const entry = this.cart.find((i) => i.key === item.key);
+      if (!entry) return;
+      item.lesson.spaceValue += entry.spaces;
+      this.cart = this.cart.filter((i) => i !== entry);
+      this.afterRemove(`${item.lesson.topicText} removed from cart`);
+    },
+
+    // An empty cart can't be opened, so go back to the lessons.
+    afterRemove(message) {
+      this.announcement = message;
+      if (this.cart.length === 0) this.page = "lessons";
+    },
+
+    // Cart button: open the cart, or go back to the lessons if it's open.
+    toggleCart() {
+      this.page = this.page === "cart" ? "lessons" : "cart";
+    },
+
+    // Price x spaces for one cart entry, or null if the price is missing.
+    lineTotal(item) {
+      return item.lesson.priceValue === null ? null : item.lesson.priceValue * item.spaces;
+    },
+
+    // [AI-GENERATED] Lesson spaces fill effect code and math are written by an LLM.
+    // How full the card's background bar is: spaces left out of the lesson's
+    // capacity. Capacity is 5 (the brief's spaces per lesson), or more if a
+    // lesson was loaded with more than 5.
+    fillFraction(lesson) {
+      if (lesson.spaceValue === null) return 0;
+      const capacity = Math.max(5, lesson.startSpace ?? 0);
+      return Math.min(1, lesson.spaceValue / capacity);
+    },
+    // [AI-GENERATED] end of fill effect.
 
     // 100 -> "£100.00"
     priceText(price) {
