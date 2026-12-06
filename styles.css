@@ -46,6 +46,7 @@
   --ok-border: #2E7D4F;
   --bad: #B3261E;
   --bad-border: #D92D27;
+  --warn: #9A5B00;
 }
 
 :root[data-theme="dark"] {
@@ -84,6 +85,7 @@
   --ok-border: #5FBF8A;
   --bad: #FF8A80;
   --bad-border: #FF5A4F;
+  --warn: #F5B94F;
 }
 
 /* ---------------------------------------------------------------------------
@@ -100,6 +102,8 @@ body {
 }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Text boxes get a neutral focus ring, so focus never looks like an error */
+input:focus-visible { outline-color: var(--main-text); }
 
 .display {                             /* the big thin headings */
   margin: 0;
@@ -223,6 +227,51 @@ body {
 .field-hint { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
 .field-hint.is-ok { color: var(--ok); }
 .field-hint.is-bad { color: var(--bad); }
+.field-hint--warn { color: var(--warn); }
+
+/* Phone: country box beside the number */
+.phone-row { display: flex; gap: 10px; }
+.phone-row > .field-input { flex: 1; min-width: 0; }
+.country-box { position: relative; flex: none; }
+.country-btn {
+  width: auto;
+  display: flex; align-items: center; gap: 8px;
+  white-space: nowrap;
+}
+.country-short { font-size: 13px; color: var(--muted); }
+.country-pop {
+  position: absolute; z-index: 20;
+  top: calc(100% + 6px); left: 0;
+  width: min(320px, 80vw);
+  padding: 8px;
+  border: 1px solid var(--field-border);
+  border-radius: 16px;
+  background: var(--main);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+}
+.country-search {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--field-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--main-text);
+  font-size: 15px;
+}
+.country-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 260px; overflow-y: auto; }
+.country-option {
+  display: flex; justify-content: space-between; gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 15px;
+}
+.country-option.active { background: var(--field-border); }
+.country-option[aria-selected="true"] { font-weight: 600; }
+.country-dial { color: var(--muted); }
+.country-empty { padding: 10px 12px; color: var(--muted); font-size: 14px; }
+
 .checkout-btn {
   min-height: 56px;
   border: 0;

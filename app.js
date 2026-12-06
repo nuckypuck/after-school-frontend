@@ -230,6 +230,78 @@ function capitaliseWords(text) {
   return text.replace(/(^|\s)([a-z])/g, (match, space, letter) => space + letter.toUpperCase());
 }
 
+// Phone: built from my back-end's GET /countries (dialling codes and number
+// patterns from Google's libphonenumber). The UK entry is also kept here so
+// UK numbers still work if that list can't be loaded.
+const HOME_REGION = "GB";
+const UK_FALLBACK = { region: "GB", dialCode: "44", nationalPrefix: "0", pattern: "[1-357-9]\\d{9}|[18]\\d{8}|8\\d{6}" };
+
+// Extra words people search the UK by.
+const SEARCH_ALIASES = { GB: ["uk", "united kingdom", "great britain", "britain", "england", "scotland", "wales", "northern ireland"] };
+
+const regionNames = new Intl.DisplayNames(["en-GB"], { type: "region" });
+
+// One country from the API, ready for the country box.
+function prepareCountry(raw) {
+  let name = raw.region;
+  try { name = regionNames.of(raw.region) || name; } catch { /* keep the code */ }
+  return {
+    region: raw.region,
+    dialCode: raw.dialCode,
+    nationalPrefix: raw.nationalPrefix || "",
+    regex: new RegExp(`^(?:${raw.pattern})$`), // whole number must match
+    name,
+    short: raw.region === "GB" ? "UK" : raw.region, // shown on the button
+    search: [name.toLowerCase(), raw.region.toLowerCase(), ...(SEARCH_ALIASES[raw.region] || [])],
+  };
+}
+
+// UK first, then A-Z by name.
+function compareCountries(a, b) {
+  if (a.region === HOME_REGION) return -1;
+  if (b.region === HOME_REGION) return 1;
+  return a.name.localeCompare(b.name, "en-GB");
+}
+
+// "United Kingdom (+44)", as in my back-end's messages.
+function countryLabel(country) {
+  return `${country.name} (+${country.dialCode})`;
+}
+
+// Remove spaces, dashes and brackets: "(07123) 456-789" -> "07123456789".
+function tidyPhone(raw) {
+  return raw.replace(/[\s\-()]/g, "");
+}
+
+// Same rules as my back-end: digits only; a leading "+44" or "0044" for the
+// chosen country is removed; the national prefix (e.g. the UK's 0) is
+// dropped when the rest is valid; then it must match the country's pattern.
+// { value: { national, typed } } when valid, { error } when not.
+function checkPhone(raw, country) {
+  let digits = tidyPhone(raw);
+  if (digits === "") return { error: "Phone is required" };
+
+  const international = digits.match(/^(?:\+|00)(.*)$/);
+  if (international) {
+    digits = international[1];
+    if (!/^\d+$/.test(digits)) return { error: "Phone can only contain digits 0-9" };
+    if (!digits.startsWith(country.dialCode)) {
+      return { error: `This number has a different country code to +${country.dialCode}. Choose its country in the box.` };
+    }
+    digits = digits.slice(country.dialCode.length);
+  } else if (!/^\d+$/.test(digits)) {
+    return { error: "Phone can only contain digits 0-9" };
+  }
+
+  let national = digits;
+  const prefix = country.nationalPrefix;
+  if (prefix && national.startsWith(prefix) && country.regex.test(national.slice(prefix.length))) {
+    national = national.slice(prefix.length); // 07123456789 -> 7123456789
+  }
+  if (!country.regex.test(national)) return { error: `Phone number is not valid for ${countryLabel(country)}` };
+  return { value: { national, typed: digits } };
+}
+
 // ---------------------------------------------------------------------------
 // 6. The Vue app
 // ---------------------------------------------------------------------------
@@ -252,6 +324,14 @@ const app = Vue.createApp({
       announcement: "",     // short message read out by screen readers
       name: "",             // checkout name, as typed
       nameTouched: false,   // true once the user has left the name field
+      countries: [prepareCountry(UK_FALLBACK)], // replaced by the full list once loaded
+      countriesFailed: false, // true if the full list couldn't be loaded
+      phoneRegion: HOME_REGION,
+      phone: "",            // phone number, as typed
+      phoneTouched: false,  // true once the user has left the phone field
+      pickerOpen: false,    // country list showing?
+      countryQuery: "",     // text in the country search box
+      activeIndex: 0,       // highlighted row in the country list
     };
   },
 
@@ -293,9 +373,37 @@ const app = Vue.createApp({
       return checkName(capitaliseWords(this.name));
     },
 
+    // The country chosen in the country box.
+    selectedCountry() {
+      return this.countries.find((c) => c.region === this.phoneRegion) || this.countries[0];
+    },
+
+    // Phone check result: { value } or { error }
+    phoneCheck() {
+      return checkPhone(this.phone, this.selectedCountry);
+    },
+
+    // Countries matching the search: by name, code ("GB", "UK") or dial
+    // code ("+44", "44").
+    filteredCountries() {
+      const query = this.countryQuery.trim().toLowerCase();
+      if (!query) return this.countries;
+      const dial = query.replace(/^\+/, "");
+      return this.countries.filter((c) =>
+        c.search.some((word) => word.includes(query)) ||
+        (/^\d+$/.test(dial) && c.dialCode.startsWith(dial))
+      );
+    },
+
+    // id of the highlighted row, for screen readers
+    activeOptionId() {
+      const country = this.filteredCountries[this.activeIndex];
+      return country ? `country-${country.region}` : null;
+    },
+
     // Checkout only works with something in the cart and valid details.
     canCheckout() {
-      return this.cartCount > 0 && !!this.nameCheck.value;
+      return this.cartCount > 0 && !!this.nameCheck.value && !!this.phoneCheck.value;
     },
 
     // Screen-reader label for the cart button, e.g. "Cart, 3 spaces"
@@ -423,6 +531,94 @@ const app = Vue.createApp({
     onNameBlur() {
       this.name = capitaliseWords(tidyName(this.name));
       this.nameTouched = true;
+    },
+
+    // GET /countries from my API for the country box.
+    async loadCountries() {
+      try {
+        const res = await fetch(`${this.apiUrl}/countries`);
+        if (!res.ok) throw new Error(`The server replied with an error (${res.status}).`);
+        const data = await res.json();
+        if (!Array.isArray(data.countries) || data.countries.length === 0) {
+          throw new Error("The server sent countries in an unexpected format.");
+        }
+        const list = [];
+        for (const raw of data.countries) {
+          try { list.push(prepareCountry(raw)); } catch { /* skip one with a broken pattern */ }
+        }
+        if (!list.some((c) => c.region === HOME_REGION)) list.push(prepareCountry(UK_FALLBACK));
+        this.countries = list.sort(compareCountries);
+      } catch (err) {
+        console.error("Loading countries failed:", err);
+        this.countriesFailed = true; // keep the built-in UK entry
+      }
+    },
+
+    // Leaving the phone field: tidy it and start showing errors. A leading
+    // +44 / 0044 for the chosen country is removed.
+    onPhoneBlur() {
+      const check = this.phoneCheck;
+      this.phone = check.value ? check.value.typed : tidyPhone(this.phone);
+      this.phoneTouched = true;
+    },
+
+    // ---- Country box (a searchable list) ----
+    openPicker() {
+      this.pickerOpen = true;
+      this.countryQuery = "";
+      const index = this.countries.findIndex((c) => c.region === this.phoneRegion);
+      this.activeIndex = Math.max(0, index);
+      this.$nextTick(() => {
+        this.$refs.countrySearch.focus();
+        this.scrollToActive();
+      });
+    },
+
+    closePicker(returnFocus) {
+      this.pickerOpen = false;
+      if (returnFocus) this.$nextTick(() => this.$refs.countryButton.focus());
+    },
+
+    chooseCountry(country) {
+      this.phoneRegion = country.region;
+      this.closePicker(true);
+    },
+
+    // Arrow keys move the highlight, Enter picks, Escape closes.
+    onPickerKey(event) {
+      const count = this.filteredCountries.length;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (!count) return;
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        this.activeIndex = (this.activeIndex + step + count) % count;
+        this.scrollToActive();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        const country = this.filteredCountries[this.activeIndex];
+        if (country) this.chooseCountry(country);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        this.closePicker(true);
+      }
+    },
+
+    // Typing a search starts from the top match.
+    onCountrySearch() {
+      this.activeIndex = 0;
+      this.scrollToActive();
+    },
+
+    // Close the list when focus moves outside the country box.
+    onPickerFocusOut(event) {
+      if (!event.currentTarget.contains(event.relatedTarget)) this.pickerOpen = false;
+    },
+
+    scrollToActive() {
+      this.$nextTick(() => {
+        const row = this.activeOptionId && document.getElementById(this.activeOptionId);
+        if (row) row.scrollIntoView({ block: "nearest" });
+      });
     },
 
     // Price x spaces for one cart entry, or null if the price is missing.
@@ -611,6 +807,7 @@ const app = Vue.createApp({
   mounted() {
     console.info(`After-School Lessons: using API at ${this.apiUrl}`);
     this.loadLessons();
+    this.loadCountries();
   },
 });
 

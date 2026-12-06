@@ -202,6 +202,55 @@
             </p>
           </div>
 
+          <!-- Phone: country box + number checked against that country's rules -->
+          <div class="field">
+            <label for="phone" class="field-label">Phone</label>
+            <div class="phone-row">
+              <div class="country-box" @focusout="onPickerFocusOut">
+                <button type="button" ref="countryButton" class="field-input country-btn"
+                        aria-haspopup="listbox" :aria-expanded="pickerOpen"
+                        :aria-label="'Country code: ' + selectedCountry.name + ' +' + selectedCountry.dialCode"
+                        @click="pickerOpen ? closePicker(false) : openPicker()">
+                  +{{ selectedCountry.dialCode }}
+                  <span class="country-short">{{ selectedCountry.short }}</span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+
+                <div v-if="pickerOpen" class="country-pop">
+                  <input ref="countrySearch" class="country-search" type="text"
+                         role="combobox" aria-autocomplete="list" aria-expanded="true"
+                         aria-controls="country-list" :aria-activedescendant="activeOptionId"
+                         aria-label="Search countries" placeholder="Search country or code"
+                         v-model="countryQuery" @input="onCountrySearch" @keydown="onPickerKey">
+                  <ul id="country-list" class="country-list" role="listbox" aria-label="Countries">
+                    <li v-for="(country, i) in filteredCountries" :key="country.region"
+                        :id="'country-' + country.region" role="option"
+                        :aria-selected="country.region === phoneRegion"
+                        class="country-option" :class="{ active: i === activeIndex }"
+                        @mousedown.prevent="chooseCountry(country)" @mousemove="activeIndex = i">
+                      <span>{{ country.name }}</span>
+                      <span class="country-dial">+{{ country.dialCode }}</span>
+                    </li>
+                    <li v-if="filteredCountries.length === 0" class="country-empty">No matching countries</li>
+                  </ul>
+                </div>
+              </div>
+
+              <input id="phone" class="field-input" type="tel" inputmode="tel" autocomplete="tel-national"
+                     v-model="phone" @blur="onPhoneBlur"
+                     :class="{ 'is-ok': phoneCheck.value, 'is-bad': phoneTouched && phoneCheck.error }"
+                     :aria-invalid="phoneTouched && !!phoneCheck.error"
+                     aria-describedby="phone-hint phone-charge">
+            </div>
+            <p id="phone-hint" class="field-hint"
+               :class="{ 'is-ok': phoneCheck.value, 'is-bad': phoneTouched && phoneCheck.error }">
+              <template v-if="phoneTouched && phoneCheck.error">{{ phoneCheck.error }}</template>
+              <template v-else><span v-if="phoneCheck.value" aria-hidden="true">&check; </span>Numbers only.</template>
+            </p>
+            <p id="phone-charge" class="field-hint field-hint--warn" v-if="phoneRegion !== 'GB'">Calls and messages may incur a charge.</p>
+            <p class="field-hint" v-if="countriesFailed">Couldn't load other countries &ndash; UK numbers only.</p>
+          </div>
+
           <!-- Always visible; only works once the details are valid -->
           <button type="submit" class="checkout-btn" :disabled="!canCheckout">
             Checkout &middot; {{ priceText(cartTotal) }}
