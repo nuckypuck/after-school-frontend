@@ -97,7 +97,7 @@
 
       <!-- ===== Cart page: every lesson in the cart ===== -->
       <div class="page" v-show="page === 'cart'">
-        <h1 class="display">Cart</h1>
+        <h1 class="display cart-heading">Cart</h1>
         <p class="cart-summary">{{ cartSummary }}</p>
 
         <div class="cart-item" v-for="item in cartItems" :key="item.key" data-wave>
@@ -151,7 +151,8 @@
       <!-- Lesson cards: one per lesson, made by v-for -->
       <div class="lesson-grid" v-if="loadState === 'ready'">
         <article class="lesson-card" v-for="lesson in sortedLessons" :key="lesson.key"
-                 :class="{ 'is-full': lesson.spaceValue === 0 }"
+                 :class="{ 'is-full': lesson.spaceValue === 0,
+                           'fill-whole': fillFraction(lesson) === 1, 'fill-none': fillFraction(lesson) === 0 }"
                  :style="{ '--fill': fillFraction(lesson) }" data-wave>
           <div class="lesson-top">
             <!-- Image from my back-end; if it fails, the next source is tried,
@@ -181,9 +182,31 @@
       </div>
       </div>
 
-      <!-- ===== Cart page: checkout (form comes in the next steps) ===== -->
+      <!-- ===== Cart page: checkout ===== -->
       <div class="page" v-show="page === 'cart'">
-        <h2 class="display display--sub">Checkout</h2>
+        <h2 class="display display--sub cart-heading">Checkout</h2>
+
+        <form class="checkout-form" novalidate @submit.prevent>
+          <!-- Name: letters and spaces, first and last name, capitals added as you type -->
+          <div class="field">
+            <label for="name" class="field-label">Full name</label>
+            <input id="name" class="field-input" type="text" autocomplete="name"
+                   :value="name" @input="onNameInput" @blur="onNameBlur"
+                   :class="{ 'is-ok': nameCheck.value, 'is-bad': nameTouched && nameCheck.error }"
+                   :aria-invalid="nameTouched && !!nameCheck.error"
+                   aria-describedby="name-hint">
+            <p id="name-hint" class="field-hint"
+               :class="{ 'is-ok': nameCheck.value, 'is-bad': nameTouched && nameCheck.error }">
+              <template v-if="nameTouched && nameCheck.error">{{ nameCheck.error }}</template>
+              <template v-else><span v-if="nameCheck.value" aria-hidden="true">&check; </span>First and last name, letters only.</template>
+            </p>
+          </div>
+
+          <!-- Always visible; only works once the details are valid -->
+          <button type="submit" class="checkout-btn" :disabled="!canCheckout">
+            Checkout &middot; {{ priceText(cartTotal) }}
+          </button>
+        </form>
       </div>
 
       <!-- Short spoken messages for screen readers, e.g. "Maths added to cart" -->

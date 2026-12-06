@@ -198,7 +198,40 @@ function prepareLesson(raw, index) {
 }
 
 // ---------------------------------------------------------------------------
-// 5. The Vue app
+// 5. Checkout checks
+// The same rules as my back-end (server.js), so the user sees the problem
+// before the order is sent.
+// ---------------------------------------------------------------------------
+
+// Name: letters and spaces only, at least two words, each starting with a
+// capital, 50 characters at most (no limit on a single word).
+const NAME_PATTERN = /^[A-Z][a-zA-Z]*( [A-Z][a-zA-Z]*)+$/;
+const NAME_MAX = 50;
+
+// Remove spaces at the ends and turn runs of spaces into one.
+function tidyName(raw) {
+  return raw.trim().replace(/\s+/g, " ");
+}
+
+// { value } when valid, { error } when not.
+function checkName(raw) {
+  const name = tidyName(raw);
+  if (name === "") return { error: "Name is required" };
+  if (name.length > NAME_MAX) return { error: `Name is too long (max ${NAME_MAX} characters)` };
+  if (/[^A-Za-z ]/.test(name)) return { error: "Name can only contain letters A-Z and spaces" };
+  if (name.split(" ").length < 2) return { error: "Please enter your first and last name" };
+  if (!NAME_PATTERN.test(name)) return { error: "Each name must start with a capital letter" };
+  return { value: name };
+}
+
+// Capital letter at the start of each word; the rest stays as typed
+// ("mcDonald" -> "McDonald"). Added when the user leaves the field.
+function capitaliseWords(text) {
+  return text.replace(/(^|\s)([a-z])/g, (match, space, letter) => space + letter.toUpperCase());
+}
+
+// ---------------------------------------------------------------------------
+// 6. The Vue app
 // ---------------------------------------------------------------------------
 const app = Vue.createApp({
   // State: values the page shows. Changing one updates the page automatically.
@@ -217,6 +250,8 @@ const app = Vue.createApp({
       sortOrder: "asc",     // "asc" or "desc"
       cart: [],             // [{ key, spaces }] in the order first added
       announcement: "",     // short message read out by screen readers
+      name: "",             // checkout name, as typed
+      nameTouched: false,   // true once the user has left the name field
     };
   },
 
@@ -250,6 +285,17 @@ const app = Vue.createApp({
       const spaces = `${this.cartCount} ${this.cartCount === 1 ? "space" : "spaces"}`;
       const lessons = `${this.cart.length} ${this.cart.length === 1 ? "lesson" : "lessons"}`;
       return `${spaces} in ${lessons}`;
+    },
+
+    // Name check result: { value } or { error }. Checked as it will look
+    // once capitals are added, so "samy wanas" already counts as valid.
+    nameCheck() {
+      return checkName(capitaliseWords(this.name));
+    },
+
+    // Checkout only works with something in the cart and valid details.
+    canCheckout() {
+      return this.cartCount > 0 && !!this.nameCheck.value;
     },
 
     // Screen-reader label for the cart button, e.g. "Cart, 3 spaces"
@@ -365,6 +411,18 @@ const app = Vue.createApp({
     // Cart button: open the cart, or go back to the lessons if it's open.
     toggleCart() {
       this.page = this.page === "cart" ? "lessons" : "cart";
+    },
+
+    // Name typed: keep it exactly as typed for now.
+    onNameInput(event) {
+      this.name = event.target.value;
+    },
+
+    // Leaving the name field: tidy the spaces, add capitals and start
+    // showing errors.
+    onNameBlur() {
+      this.name = capitaliseWords(tidyName(this.name));
+      this.nameTouched = true;
     },
 
     // Price x spaces for one cart entry, or null if the price is missing.

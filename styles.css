@@ -42,6 +42,10 @@
   --full: #D92D27;
   --full-text: #FFFFFF;
   --space-fill: color-mix(in srgb, #D92D27 28%, #3A3230);
+  --ok: #1E5B36;
+  --ok-border: #2E7D4F;
+  --bad: #B3261E;
+  --bad-border: #D92D27;
 }
 
 :root[data-theme="dark"] {
@@ -76,6 +80,10 @@
   --full: #FF5A4F;
   --full-text: #111111;
   --space-fill: color-mix(in srgb, #FFFFFF 12%, #1B1B1B);
+  --ok: #8FD9AE;
+  --ok-border: #5FBF8A;
+  --bad: #FF8A80;
+  --bad-border: #FF5A4F;
 }
 
 /* ---------------------------------------------------------------------------
@@ -197,6 +205,34 @@ body {
 
 .panel-mid--wide { flex-basis: 420px; min-width: 320px; }  /* cart page needs more room */
 
+/* Checkout form (white panel, cart page) */
+.checkout-form { max-width: 520px; display: flex; flex-direction: column; gap: 20px; }
+.field-label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 500; }
+.field-input {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 18px;
+  border: 1px solid var(--field-border);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--main-text);
+  font-size: 16px;
+}
+.field-input.is-ok { border-color: var(--ok-border); }
+.field-input.is-bad { border-color: var(--bad-border); }
+.field-hint { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.field-hint.is-ok { color: var(--ok); }
+.field-hint.is-bad { color: var(--bad); }
+.checkout-btn {
+  min-height: 56px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 17px; font-weight: 600;
+}
+.checkout-btn:disabled { background: var(--disabled-bg); color: var(--disabled-text); cursor: not-allowed; }
+
 /* Loading / error / empty messages: centred in the white panel */
 .status {
   flex: 1;
@@ -299,21 +335,34 @@ body {
 
 /* [AI-GENERATED] Lesson spaces fill effect code and math are written by an LLM.
    The card's background fills from the left by the share of spaces left
-   (--fill, 0 to 1, set by app.js), with a bright line at its edge. Changes
-   glide quickly to the new amount. */
+   (--fill, 0 to 1, set by app.js), with a thin line marking where the fill
+   ends. The line is hidden when the bar is completely full or empty, so it
+   never sits on the card's edge. Changes glide quickly to the new amount. */
 .lesson-card { position: relative; isolation: isolate; overflow: hidden; }
-.lesson-card::before {
+.lesson-card::before,
+.lesson-card::after {
   content: "";
   position: absolute; inset: 0;
   z-index: -1;
+  pointer-events: none;
+  transition: transform 250ms ease-out, opacity 250ms ease-out;
+}
+/* The fill */
+.lesson-card::before {
   background: var(--space-fill);
-  border-right: 2px solid color-mix(in srgb, var(--full) 70%, transparent);
   transform-origin: left;
   transform: scaleX(var(--fill, 0));
-  transition: transform 250ms ease-out;
 }
+/* The line: a full-width layer with a 2px line on its right edge, slid left
+   so the line lands where the fill ends (it isn't stretched, so it stays 2px) */
+.lesson-card::after {
+  background: linear-gradient(to left, color-mix(in srgb, var(--full) 70%, transparent) 2px, transparent 2px);
+  transform: translateX(calc((var(--fill, 0) - 1) * 100%));
+}
+.lesson-card.fill-whole::after,
+.lesson-card.fill-none::after { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .lesson-card::before { transition: none; }
+  .lesson-card::before, .lesson-card::after { transition: none; }
 }
 /* [AI-GENERATED] end of fill effect. */
 
@@ -397,4 +446,6 @@ body {
   .panel-mid, .panel-mid--wide { min-width: 0; padding: 28px 22px; overflow: visible; }
   .panel-main { flex: 1 0 auto; padding: 24px 18px; overflow: visible; border-radius: 24px 24px 0 0; }
   .status { min-height: 240px; }
+  .checkout-form { width: 100%; margin: 0 auto; }  /* centred when the panels stack */
+  .cart-heading { text-align: center; }          /* "Cart" and "Checkout" headings */
 }
