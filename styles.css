@@ -49,6 +49,8 @@
   --warn: #9A5B00;
   --success-bg: #E7F4EC;
   --success-text: #1E5B36;
+  --search-border: #141414;
+  --mark-bg: color-mix(in srgb, #F5B94F 55%, transparent);
 }
 
 :root[data-theme="dark"] {
@@ -90,6 +92,8 @@
   --warn: #F5B94F;
   --success-bg: #C8F0DE;
   --success-text: #0F3D2B;
+  --search-border: #5A5A5A;
+  --mark-bg: color-mix(in srgb, #F5B94F 40%, transparent);
 }
 
 /* ---------------------------------------------------------------------------
@@ -361,6 +365,36 @@ input:focus-visible { outline-color: var(--main-text); }
   color: var(--accent-text);
   font-size: 11px; font-weight: 600; line-height: 18px; text-align: center;
 }
+
+/* Search box (top of the lessons page) */
+.search { margin-bottom: 20px; }
+.search-box {
+  position: relative;
+  display: flex; align-items: center; gap: 10px;
+  min-height: 48px;
+  padding: 0 8px 0 16px;
+  border: 1px solid var(--search-border);
+  border-radius: 14px;
+  color: var(--main-text);
+}
+.search-input {
+  flex: 1; min-width: 0;
+  border: 0; outline: 0;
+  background: transparent;
+  color: var(--main-text);
+  font-size: 15px;
+}
+.search-box:focus-within { outline: 2px solid var(--main-text); outline-offset: 2px; }
+.search-clear {
+  width: 32px; height: 32px;
+  border: 0; border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 22px; line-height: 1;
+}
+.suggest-list { list-style: none; margin: 0; width: 100%; max-height: 260px; overflow-y: auto; }
+.search-status { min-height: 1.4em; margin-top: 8px; }
+mark { padding: 0 1px; border-radius: 3px; background: var(--mark-bg); color: inherit; }
 
 /* Lesson cards */
 .lesson-grid {

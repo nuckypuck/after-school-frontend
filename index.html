@@ -6,7 +6,7 @@
   <title>After-School Lessons</title>
   <meta name="description" content="Book after-school lessons across North London. CST3144 coursework (M00949455).">
 
-  <!-- Start connecting to my API early so the first request is quicker -->
+  <!-- Start connecting to the back-end early so the first request is quicker -->
   <link rel="preconnect" href="https://m00949455-after-school.onrender.com">
 
   <!-- Choose the theme before anything is drawn, so the page never flashes
@@ -21,7 +21,7 @@
     })();
   </script>
 
-  <!-- Styles: Bootstrap first, then my own (so mine win) -->
+  <!-- Styles: Bootstrap first, then styles.css (so it wins) -->
   <link rel="stylesheet" href="vendor/bootstrap.min.css">
   <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="styles.css">
@@ -160,6 +160,31 @@
       <!-- ===== Lessons page ===== -->
       <div class="page page--fill" v-show="page === 'lessons'">
 
+      <!-- Search: as you type, results load from the back-end (GET /search) -->
+      <div class="search" v-if="loadState === 'ready'">
+        <div class="search-box" @focusout="$event.currentTarget.contains($event.relatedTarget) || closeSuggestions()">
+          <label for="search" class="visually-hidden">Search lessons</label>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input id="search" ref="searchBox" class="search-input" type="text" :maxlength="50"
+                 placeholder="Search subject, location, price or spaces" autocomplete="off"
+                 role="combobox" aria-autocomplete="list" aria-controls="search-suggestions"
+                 :aria-expanded="suggestOpen && suggestions.length > 0"
+                 :aria-activedescendant="activeSuggestionId"
+                 aria-describedby="search-status"
+                 v-model="searchText" @input="onSearchInput" @keydown="onSearchKey">
+          <button v-if="searchText" type="button" class="search-clear" aria-label="Clear search" @click="clearSearch">&times;</button>
+
+          <ul v-show="suggestOpen && suggestions.length" id="search-suggestions" class="country-pop suggest-list" role="listbox" aria-label="Suggestions">
+            <li v-for="(name, i) in suggestions" :key="name" :id="'suggestion-' + i" role="option"
+                :aria-selected="i === suggestIndex" class="country-option" :class="{ active: i === suggestIndex }"
+                @mousedown.prevent="chooseSuggestion(name)" @mousemove="suggestIndex = i">
+              <span><template v-for="(part, j) in suggestionParts(name)" :key="j"><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
+            </li>
+          </ul>
+        </div>
+        <p id="search-status" class="field-hint search-status" role="status" aria-live="polite">{{ searchStatus }}</p>
+      </div>
+
       <!-- Loading / error / empty messages (read out by screen readers) -->
       <div class="status" role="status" aria-live="polite">
         <template v-if="loadState === 'loading'">Loading lessons...</template>
@@ -173,12 +198,12 @@
 
       <!-- Lesson cards: one per lesson, made by v-for -->
       <div class="lesson-grid" v-if="loadState === 'ready'">
-        <article class="lesson-card" v-for="lesson in sortedLessons" :key="lesson.key"
+        <article class="lesson-card" v-for="lesson in visibleLessons" :key="lesson.key"
                  :class="{ 'is-full': lesson.spaceValue === 0,
                            'fill-whole': fillFraction(lesson) === 1, 'fill-none': fillFraction(lesson) === 0 }"
                  :style="{ '--fill': fillFraction(lesson) }" data-wave>
           <div class="lesson-top">
-            <!-- Image from my back-end; if it fails, the next source is tried,
+            <!-- Image loads from the back-end; if it fails, the next source is tried,
                  then a badge made from the subject's first letters -->
             <img v-if="lesson.iconStep < lesson.iconSources.length"
                  class="lesson-icon"
@@ -189,14 +214,15 @@
             <span v-else class="lesson-icon lesson-icon--badge" role="img"
                   :aria-label="lesson.badgeLabel">{{ lesson.badge }}</span>
             <span v-if="lesson.spaceValue === 0" class="full-pill">Full</span>
-            <span v-else class="lesson-spaces">{{ spacesText(lesson.spaceValue) }}</span>
+            <span v-else class="lesson-spaces"><template v-for="(part, i) in highlight(spacesText(lesson.spaceValue))" :key="i"><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
           </div>
           <div>
-            <h2 class="lesson-topic">{{ lesson.topicText }}</h2>
-            <p class="lesson-location">{{ lesson.locationText }}</p>
+            <!-- Search matches are marked with <mark> -->
+            <h2 class="lesson-topic"><template v-for="(part, i) in highlight(lesson.topicText)" :key="i"><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></h2>
+            <p class="lesson-location"><template v-for="(part, i) in highlight(lesson.locationText)" :key="i"><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></p>
           </div>
           <div class="lesson-bottom">
-            <p class="lesson-price">{{ priceText(lesson.priceValue) }}</p>
+            <p class="lesson-price"><template v-for="(part, i) in highlight(priceText(lesson.priceValue))" :key="i"><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></p>
             <button type="button" class="add-btn" :disabled="!canAdd(lesson)"
                     @click="addToCart(lesson)"
                     :aria-label="'Add ' + lesson.topicText + ' to cart'">Add to cart</button>

@@ -4,8 +4,8 @@
 
 // ---------------------------------------------------------------------------
 // 1. API address
-// Opened from my own computer (e.g. VS Code Live Server)? Use my local Express
-// server. Opened anywhere else (GitHub Pages)? Use the live server on Render.
+// Page opened locally (e.g. VS Code Live Server): uses the local back-end.
+// Opened anywhere else (GitHub Pages): uses the back-end on Render.
 // ---------------------------------------------------------------------------
 const RENDER_API = "https://m00949455-after-school.onrender.com";
 const LOCAL_API = "http://localhost:3000";
@@ -144,6 +144,41 @@ function cleanNumber(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+// ---- Search helpers ----
+const SEARCH_DELAY_MS = 250; // wait this long after the last key press
+const SEARCH_MAX = 50;       // same limit as the back-end
+const MAX_SUGGESTIONS = 6;
+
+// Split text into pieces, marking the parts that match the search, so the
+// template can wrap them in <mark> ("Maths", "at" -> M | at | hs).
+// Uses plain text (no v-html), so typed text can never become HTML.
+function highlightParts(text, query) {
+  const q = query.trim().toLowerCase();
+  if (!q) return [{ text, match: false }];
+  const lower = text.toLowerCase();
+  const parts = [];
+  let from = 0;
+  let at = lower.indexOf(q);
+  while (at !== -1) {
+    if (at > from) parts.push({ text: text.slice(from, at), match: false });
+    parts.push({ text: text.slice(at, at + q.length), match: true });
+    from = at + q.length;
+    at = lower.indexOf(q, from);
+  }
+  if (from < text.length) parts.push({ text: text.slice(from), match: false });
+  return parts;
+}
+
+// Backup search (only if the search server can't be reached): the same four
+// fields as the back-end, checked in the lessons already on the page.
+function localMatches(lessons, query) {
+  const q = query.trim().toLowerCase();
+  return lessons
+    .filter((l) => [l.topic, l.location, l.price, l.space]
+      .some((value) => value !== undefined && value !== null && String(value).toLowerCase().includes(q)))
+    .map((l) => l.key);
+}
+
 // Sort options shown as buttons. `field` is the prepared value compared.
 const SORT_OPTIONS = [
   { key: "topic", label: "Subject", field: "sortTopic" },
@@ -199,7 +234,7 @@ function prepareLesson(raw, index) {
 
 // ---------------------------------------------------------------------------
 // 5. Checkout checks
-// The same rules as my back-end (server.js), so the user sees the problem
+// The same rules as the back-end (server.js), so the user sees the problem
 // before the order is sent.
 // ---------------------------------------------------------------------------
 
@@ -230,7 +265,7 @@ function capitaliseWords(text) {
   return text.replace(/(^|\s)([a-z])/g, (match, space, letter) => space + letter.toUpperCase());
 }
 
-// Phone: built from my back-end's GET /countries (dialling codes and number
+// Phone: built from the back-end's GET /countries (dialling codes and number
 // patterns from Google's libphonenumber). The UK entry is also kept here so
 // UK numbers still work if that list can't be loaded.
 const HOME_REGION = "GB";
@@ -263,7 +298,7 @@ function compareCountries(a, b) {
   return a.name.localeCompare(b.name, "en-GB");
 }
 
-// "United Kingdom (+44)", as in my back-end's messages.
+// "United Kingdom (+44)", as in the back-end's messages.
 function countryLabel(country) {
   return `${country.name} (+${country.dialCode})`;
 }
@@ -273,7 +308,7 @@ function tidyPhone(raw) {
   return raw.replace(/[\s\-()]/g, "");
 }
 
-// Same rules as my back-end: digits only; a leading "+44" or "0044" for the
+// Same rules as the back-end: digits only; a leading "+44" or "0044" for the
 // chosen country is removed; the national prefix (e.g. the UK's 0) is
 // dropped when the rest is valid; then it must match the country's pattern.
 // { value: { national, typed } } when valid, { error } when not.
@@ -383,11 +418,55 @@ const app = Vue.createApp({
       orderLog: loadOrderLog(), // checkout attempts, newest first
       orderLogSaved: true,  // false if the browser blocks storage
       confirmClear: false,  // showing "Are you sure?" for clearing the history
+      searchText: "",       // what's typed in the search box
+      searchKeys: null,     // keys of matching lessons; null = not searching
+      searchState: "idle",  // "idle", "searching", "done" or "fallback"
+      searchedFor: "",      // the text the current results are for
+      suggestOpen: false,   // autocomplete list showing?
+      suggestIndex: -1,     // highlighted suggestion (-1 = none)
     };
   },
 
   // Values worked out from the state.
   computed: {
+    // The cards to show: the sorted lessons, or only the matches when searching.
+    visibleLessons() {
+      if (this.searchKeys === null) return this.sortedLessons;
+      const keys = new Set(this.searchKeys);
+      return this.sortedLessons.filter((lesson) => keys.has(lesson.key));
+    },
+
+    // Line under the search box.
+    searchStatus() {
+      if (this.searchState === "searching") return "Searching…";
+      if (this.searchKeys === null) return "";
+      const n = this.searchKeys.length;
+      const found = n === 0
+        ? `No lessons match “${this.searchedFor}”`
+        : `${n} ${n === 1 ? "lesson matches" : "lessons match"} “${this.searchedFor}”`;
+      return this.searchState === "fallback"
+        ? `${found}. Search server unavailable – showing matches from this page.`
+        : found;
+    },
+
+    // Autocomplete: subjects and locations that start with what's typed.
+    suggestions() {
+      const q = this.searchText.trim().toLowerCase();
+      if (!q) return [];
+      const names = new Set();
+      for (const lesson of this.lessons) {
+        for (const name of [lesson.sortTopic, lesson.sortLocation]) {
+          if (name && name.toLowerCase().startsWith(q) && name.toLowerCase() !== q) names.add(name);
+        }
+      }
+      return [...names].sort((a, b) => a.localeCompare(b, "en-GB")).slice(0, MAX_SUGGESTIONS);
+    },
+
+    // id of the highlighted suggestion, for screen readers
+    activeSuggestionId() {
+      return this.suggestIndex >= 0 ? `suggestion-${this.suggestIndex}` : null;
+    },
+
     // Each cart entry with its lesson attached (for the cart page).
     cartItems() {
       return this.cart
@@ -500,7 +579,7 @@ const app = Vue.createApp({
 
   // Actions (button clicks etc.)
   methods: {
-    // GET /lessons from my API and show them.
+    // Loads the lessons from the back-end (GET /lessons).
     async loadLessons() {
       this.loadState = "loading";
       const slowTimer = setTimeout(() => {
@@ -517,6 +596,8 @@ const app = Vue.createApp({
           .filter((item) => item && typeof item === "object")
           .map(prepareLesson);
         this.loadState = "ready";
+        this.searchCache.clear(); // spaces may have changed, so old results are stale
+        if (this.searchText.trim()) this.runSearch(this.searchText.trim());
       } catch (err) {
         console.error("Loading lessons failed:", err);
         // fetch itself fails (TypeError) when the server can't be reached at all
@@ -688,6 +769,99 @@ const app = Vue.createApp({
       this.page = "lessons";
     },
 
+    // ---- Search: loads matching lessons from the back-end (GET /search?q=) ----
+    // Called (after a short pause) whenever the search text changes.
+    async runSearch(text) {
+      // Same text as a search done earlier this visit: reuse its results.
+      if (this.searchCache.has(text)) {
+        this.searchKeys = this.searchCache.get(text);
+        this.searchedFor = text;
+        this.searchState = "done";
+        return;
+      }
+
+      // Cancel the previous request if it hasn't come back yet, so an older,
+      // slower reply can never replace newer results.
+      if (this.searchController) this.searchController.abort();
+      const controller = new AbortController();
+      this.searchController = controller;
+      this.searchState = "searching";
+
+      try {
+        const res = await fetch(`${this.apiUrl}/search?q=${encodeURIComponent(text)}`, { signal: controller.signal });
+        if (!res.ok) throw new Error(await errorFrom(res));
+        const data = await res.json();
+        if (!Array.isArray(data)) throw new Error("The server sent search results in an unexpected format.");
+        // The server decides which lessons match; the cards come from the
+        // lessons on the page, so spaces in the cart still show correctly.
+        const keys = data.map((l) => l._id).filter(Boolean);
+        this.searchCache.set(text, keys);
+        this.searchKeys = keys;
+        this.searchState = "done";
+      } catch (err) {
+        if (err.name === "AbortError") return; // replaced by a newer search
+        console.error("Search failed:", err);
+        this.searchKeys = localMatches(this.lessons, text);
+        this.searchState = "fallback";
+      } finally {
+        if (this.searchController === controller) this.searchController = null;
+      }
+      this.searchedFor = text;
+    },
+
+    // Clear the search and show every lesson again.
+    clearSearch() {
+      this.searchText = "";
+      this.closeSuggestions();
+      this.$refs.searchBox.focus();
+    },
+
+    // Pieces of a card's text with the search match marked.
+    highlight(text) {
+      return highlightParts(text, this.searchKeys === null ? "" : this.searchedFor);
+    },
+
+    // ---- Autocomplete list ----
+    // A suggestion with the typed text marked.
+    suggestionParts(name) {
+      return highlightParts(name, this.searchText);
+    },
+
+    onSearchInput() {
+      this.suggestOpen = true;
+      this.suggestIndex = -1;
+    },
+
+    closeSuggestions() {
+      this.suggestOpen = false;
+      this.suggestIndex = -1;
+    },
+
+    chooseSuggestion(name) {
+      this.searchText = name;
+      this.closeSuggestions();
+    },
+
+    // Arrow keys move through suggestions, Enter picks, Escape closes the
+    // list (or clears the search if the list is already closed).
+    onSearchKey(event) {
+      const count = this.suggestOpen ? this.suggestions.length : 0;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        if (!count) return;
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        this.suggestIndex = (this.suggestIndex + step + count) % count;
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        if (count && this.suggestIndex >= 0) this.chooseSuggestion(this.suggestions[this.suggestIndex]);
+        else this.closeSuggestions();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        if (count) this.closeSuggestions();
+        else this.searchText = "";
+      }
+    },
+
     // ---- Order history ----
     addToLog(record) {
       this.orderLog = [record, ...this.orderLog];
@@ -728,7 +902,7 @@ const app = Vue.createApp({
       this.nameTouched = true;
     },
 
-    // GET /countries from my API for the country box.
+    // Loads the country list from the back-end (GET /countries).
     async loadCountries() {
       try {
         const res = await fetch(`${this.apiUrl}/countries`);
@@ -1000,6 +1174,20 @@ const app = Vue.createApp({
 
   // Leaving the cart page after an order clears the confirmation.
   watch: {
+    // Search as you type: wait until typing pauses, then ask the server.
+    searchText(text) {
+      clearTimeout(this.searchTimer);
+      const query = text.trim();
+      if (!query) {
+        if (this.searchController) this.searchController.abort();
+        this.searchKeys = null;
+        this.searchState = "idle";
+        this.searchedFor = "";
+        return;
+      }
+      this.searchTimer = setTimeout(() => this.runSearch(query), SEARCH_DELAY_MS);
+    },
+
     page(newPage) {
       if (newPage !== "cart") this.resetCheckout();
     },
@@ -1008,6 +1196,11 @@ const app = Vue.createApp({
   // Runs once, when the app has started.
   mounted() {
     console.info(`After-School Lessons: using API at ${this.apiUrl}`);
+    // Search helpers that don't need to update the page (not reactive).
+    this.searchCache = new Map(); // search text -> matching lesson keys
+    this.searchTimer = null;
+    this.searchController = null;
+
     this.loadLessons();
     this.loadCountries();
   },
