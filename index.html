@@ -65,6 +65,25 @@
     <!-- Middle panel: page title (sort + teachers come later) -->
     <aside class="panel-mid" aria-label="Page controls">
       <h1 class="display">Lessons</h1>
+
+      <!-- Sort: one button per attribute, plus ascending / descending -->
+      <div class="sort">
+        <p class="control-label" id="sort-by-label">Sort by</p>
+        <div class="chip-row" role="group" aria-labelledby="sort-by-label">
+          <button v-for="option in sortOptions" :key="option.key" type="button"
+                  class="chip" :class="{ on: sortKey === option.key }"
+                  :aria-pressed="sortKey === option.key"
+                  @click="setSort(option.key, sortOrder)">{{ option.label }}</button>
+        </div>
+        <div class="chip-row" role="group" aria-label="Order">
+          <button type="button" class="chip" :class="{ on: sortOrder === 'asc' }"
+                  :aria-pressed="sortOrder === 'asc'"
+                  @click="setSort(sortKey, 'asc')">Ascending <span aria-hidden="true">&uarr;</span></button>
+          <button type="button" class="chip" :class="{ on: sortOrder === 'desc' }"
+                  :aria-pressed="sortOrder === 'desc'"
+                  @click="setSort(sortKey, 'desc')">Descending <span aria-hidden="true">&darr;</span></button>
+        </div>
+      </div>
     </aside>
 
     <!-- Main panel: lesson list -->
@@ -83,7 +102,7 @@
 
       <!-- Lesson cards: one per lesson, made by v-for -->
       <div class="lesson-grid" v-if="loadState === 'ready'">
-        <article class="lesson-card" v-for="lesson in lessons" :key="lesson.key" data-wave>
+        <article class="lesson-card" v-for="lesson in sortedLessons" :key="lesson.key" data-wave>
           <div class="lesson-top">
             <!-- Image from my back-end; if it fails, the next source is tried,
                  then a badge made from the subject's first letters -->

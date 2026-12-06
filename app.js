@@ -144,6 +144,23 @@ function cleanNumber(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+// Sort options shown as buttons. `field` is the prepared value compared.
+const SORT_OPTIONS = [
+  { key: "topic", label: "Subject", field: "sortTopic" },
+  { key: "location", label: "Location", field: "sortLocation" },
+  { key: "price", label: "Price", field: "priceValue" },
+  { key: "space", label: "Spaces", field: "spaceValue" },
+];
+
+// Compare two values: text in British English order ignoring capitals,
+// numbers by size.
+function compareValues(a, b) {
+  if (typeof a === "string" && typeof b === "string") {
+    return a.localeCompare(b, "en-GB", { sensitivity: "base" });
+  }
+  return a - b;
+}
+
 // Prepare one lesson from the API for display. The original fields are kept
 // as they are (later steps send them back to the API); the extra fields are
 // only for showing it.
@@ -165,6 +182,8 @@ function prepareLesson(raw, index) {
   return {
     ...raw,
     key: cleanText(raw._id) || `lesson-${index}`,
+    sortTopic: topic,                     // null when missing (sorted last)
+    sortLocation: cleanText(raw.location),
     topicText: topic || "Subject unavailable",
     locationText: cleanText(raw.location) || "Location unavailable",
     priceValue: price !== null && price >= 0 ? price : null,
@@ -178,69 +197,7 @@ function prepareLesson(raw, index) {
 }
 
 // ---------------------------------------------------------------------------
-// 5. Lesson card reposition animation
-// [AI-GENERATED] Lesson card reposition animation code and math are written by an LLM.
-// When the window is resized and the grid changes its number of columns, the
-// cards jump to new places. This animates that jump ("FLIP"): remember where
-// each card was, let the browser lay out the new grid, then glide each card
-// from its old place and size to its new one.
-// ---------------------------------------------------------------------------
-const REFLOW_MS = 450;
-
-// Watch `container` (the white panel) and animate the cards inside it.
-// `isBusy()` returns true while something else (the theme wave) is animating.
-function watchCardReflow(container, isBusy) {
-  const lastSpot = new WeakMap(); // card -> where it was last time
-  let lastColumns = 0;
-
-  // Where a card sits on screen, from layout only (ignores any animation
-  // already running on it). The grid is position: relative, so offsets are
-  // measured from the grid's corner.
-  const spotOf = (card, gridBox) => ({
-    x: gridBox.left + card.offsetLeft + card.offsetWidth / 2, // centre
-    y: gridBox.top + card.offsetTop + card.offsetHeight / 2,
-    w: card.offsetWidth,
-    h: card.offsetHeight,
-  });
-
-  const update = () => {
-    const grid = container.querySelector(".lesson-grid");
-    if (!grid) { lastColumns = 0; return; }
-    const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
-    const gridBox = grid.getBoundingClientRect();
-    const cards = [...grid.children];
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const animate = lastColumns && columns !== lastColumns && !reduceMotion && !isBusy();
-
-    cards.forEach((card) => {
-      const now = spotOf(card, gridBox);
-      const before = lastSpot.get(card);
-      lastSpot.set(card, now);
-      if (!animate || !before) return;
-
-      // The difference between the old place/size and the new one.
-      const dx = before.x - now.x;
-      const dy = before.y - now.y;
-      const sx = before.w / now.w;
-      const sy = before.h / now.h;
-      if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01) return;
-
-      card.getAnimations().forEach((a) => a.cancel()); // stop an earlier one
-      // Glide from the old place and size to the new one.
-      card.animate([
-        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
-        { transform: "none" },
-      ], { duration: REFLOW_MS, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }); // fast start, gentle stop
-    });
-    lastColumns = columns;
-  };
-  new ResizeObserver(update).observe(container);
-  return update; // call it after the cards change, so their places are known
-}
-// [AI-GENERATED] end of reposition animation.
-
-// ---------------------------------------------------------------------------
-// 6. The Vue app
+// 5. The Vue app
 // ---------------------------------------------------------------------------
 const app = Vue.createApp({
   // State: values the page shows. Changing one updates the page automatically.
@@ -254,11 +211,35 @@ const app = Vue.createApp({
       loadState: "loading", // "loading", "slow", "error" or "ready"
       loadError: "",        // message shown when loading fails
       wakeMessage: "",      // the message shown while the server wakes up
+      sortOptions: SORT_OPTIONS,
+      sortKey: "topic",     // "topic", "location", "price" or "space"
+      sortOrder: "asc",     // "asc" or "desc"
     };
   },
 
   // Values worked out from the state.
   computed: {
+    // The lessons in the chosen order. Sorts a copy, so `lessons` itself
+    // stays in the order the API sent them.
+    sortedLessons() {
+      const field = SORT_OPTIONS.find((o) => o.key === this.sortKey).field;
+      const direction = this.sortOrder === "asc" ? 1 : -1;
+      return [...this.lessons].sort((a, b) => {
+        const x = a[field];
+        const y = b[field];
+        // Missing values always go last, whichever order is chosen.
+        if (x === null && y !== null) return 1;
+        if (y === null && x !== null) return -1;
+        if (x !== null && y !== null) {
+          const result = compareValues(x, y) * direction;
+          if (result !== 0) return result;
+        }
+        // Ties: subject A-Z, then location A-Z, so the order never jumps about.
+        return compareValues(a.sortTopic ?? "\uffff", b.sortTopic ?? "\uffff")
+          || compareValues(a.sortLocation ?? "\uffff", b.sortLocation ?? "\uffff");
+      });
+    },
+
     // "https://m00949455-after-school.onrender.com" -> "m00949455-after-school.onrender.com"
     apiLabel() {
       return this.apiUrl.replace(/^https?:\/\//, "");
@@ -284,7 +265,6 @@ const app = Vue.createApp({
           .filter((item) => item && typeof item === "object")
           .map(prepareLesson);
         this.loadState = "ready";
-        this.$nextTick(() => this.measureCards && this.measureCards()); // note where the cards are
       } catch (err) {
         console.error("Loading lessons failed:", err);
         // fetch itself fails (TypeError) when the server can't be reached at all
@@ -295,6 +275,12 @@ const app = Vue.createApp({
       } finally {
         clearTimeout(slowTimer);
       }
+    },
+
+    // Change the sort; sortedLessons re-sorts the cards.
+    setSort(key, order) {
+      this.sortKey = key;
+      this.sortOrder = order;
     },
 
     // 100 -> "£100.00"
@@ -467,7 +453,6 @@ const app = Vue.createApp({
   mounted() {
     console.info(`After-School Lessons: using API at ${this.apiUrl}`);
     this.loadLessons();
-    this.measureCards = watchCardReflow(document.querySelector(".panel-main"), () => this.waveRunning);
   },
 });
 

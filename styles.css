@@ -30,6 +30,9 @@
   --card-muted: #D6CCC8;
   --badge-bg: #E8452C;
   --badge-text: #FFFFFF;
+  --chip-border: #8E847F;
+  --chip-on-bg: #FFFFFF;
+  --chip-on-text: #141414;
 }
 
 :root[data-theme="dark"] {
@@ -52,6 +55,9 @@
   --card-muted: #ABABAB;
   --badge-bg: #CFE0FB;
   --badge-text: #111111;
+  --chip-border: #5A5A5A;
+  --chip-on-bg: #FFFFFF;
+  --chip-on-text: #111111;
 }
 
 /* ---------------------------------------------------------------------------
@@ -151,6 +157,26 @@ body {
   color: var(--main-text);
 }
 
+/* Sort buttons (middle panel) */
+.control-label { margin: 0 0 12px; font-size: 14px; font-weight: 500; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-row + .chip-row { margin-top: 10px; }
+.chip {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--chip-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--mid-text);
+  font-size: 14px;
+}
+.chip.on {
+  border-color: var(--chip-on-bg);
+  background: var(--chip-on-bg);
+  color: var(--chip-on-text);
+  font-weight: 500;
+}
+
 /* Loading / error / empty messages: centred in the white panel */
 .status {
   flex: 1;
@@ -177,7 +203,6 @@ body {
 
 /* Lesson cards */
 .lesson-grid {
-  position: relative;                  /* card positions are measured from here (split/join animation) */
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: 16px;
