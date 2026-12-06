@@ -54,6 +54,12 @@
       <span v-if="cartCount > 0" class="cart-badge" aria-hidden="true">{{ cartCount }}</span>
     </button>
 
+    <!-- Orders: what has been ordered from this browser -->
+    <button type="button" class="rail-btn" :class="{ active: page === 'orders' }"
+            aria-label="Orders" :aria-current="page === 'orders' ? 'page' : null" @click="toggleOrders">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+    </button>
+
     <div class="rail-spacer"></div>
 
     <!-- Theme toggle: shows a sun in dark mode, a moon in light mode -->
@@ -98,7 +104,7 @@
       <!-- ===== Cart page: every lesson in the cart ===== -->
       <div class="page" v-show="page === 'cart'">
         <h1 class="display cart-heading">Cart</h1>
-        <p class="cart-summary">{{ cartSummary }}</p>
+        <p class="cart-summary">{{ cart.length ? cartSummary : "Your cart is empty." }}</p>
 
         <div class="cart-item" v-for="item in cartItems" :key="item.key" data-wave>
           <div class="cart-item-top">
@@ -127,6 +133,23 @@
         <div class="cart-total">
           <span>Total</span>
           <span class="cart-total-value">{{ priceText(cartTotal) }}</span>
+        </div>
+      </div>
+
+      <!-- ===== Orders page: title, count and clear button ===== -->
+      <div class="page" v-show="page === 'orders'">
+        <h1 class="display cart-heading">Orders</h1>
+        <p class="cart-summary">{{ orderLogSummary }}</p>
+        <p class="cart-summary" v-if="!orderLogSaved">This browser isn't saving them, so they'll be gone when you leave.</p>
+        <div v-if="orderLog.length" class="clear-box">
+          <button v-if="!confirmClear" type="button" class="chip" @click="confirmClear = true">Clear order history</button>
+          <template v-else>
+            <p class="control-label">Clear every order from this device?</p>
+            <div class="chip-row">
+              <button type="button" class="chip on" @click="clearOrderLog">Yes, clear</button>
+              <button type="button" class="chip" @click="confirmClear = false">No</button>
+            </div>
+          </template>
         </div>
       </div>
     </aside>
@@ -186,7 +209,15 @@
       <div class="page" v-show="page === 'cart'">
         <h2 class="display display--sub cart-heading">Checkout</h2>
 
-        <form class="checkout-form" novalidate @submit.prevent>
+        <!-- After a successful order -->
+        <div v-if="checkoutState === 'done'" class="checkout-form">
+          <div class="confirm-box" role="status">
+            <strong>Order submitted.</strong> {{ confirmation }}
+          </div>
+          <button type="button" class="checkout-btn" @click="backToLessons">Back to lessons</button>
+        </div>
+
+        <form v-else class="checkout-form" novalidate @submit.prevent="checkout">
           <!-- Name: letters and spaces, first and last name, capitals added as you type -->
           <div class="field">
             <label for="name" class="field-label">Full name</label>
@@ -253,9 +284,37 @@
 
           <!-- Always visible; only works once the details are valid -->
           <button type="submit" class="checkout-btn" :disabled="!canCheckout">
-            Checkout &middot; {{ priceText(cartTotal) }}
+            <template v-if="checkoutState === 'sending'">Submitting&hellip;</template>
+            <template v-else>Checkout &middot; {{ priceText(cartTotal) }}</template>
           </button>
+          <p v-if="checkoutError" class="field-hint is-bad" role="alert">{{ checkoutError }}</p>
         </form>
+      </div>
+
+      <!-- ===== Orders page: one card per checkout attempt ===== -->
+      <div class="page" v-show="page === 'orders'">
+        <h2 class="display display--sub cart-heading">Order history</h2>
+        <p v-if="orderLog.length === 0" class="field-hint">No orders yet.</p>
+        <article v-for="order in orderLog" :key="order.id" class="order-card" data-wave>
+          <div class="order-top">
+            <span class="order-time">{{ orderTime(order.time) }}</span>
+            <span class="order-badge" :class="'order-badge--' + order.status">
+              {{ order.status === 'ok' ? 'Submitted' : order.status === 'partial' ? 'Submitted – spaces not updated' : 'Not submitted' }}
+            </span>
+          </div>
+          <p class="order-who">{{ order.name }} &middot; {{ order.phone }}</p>
+          <ul class="order-lines">
+            <li v-for="(line, i) in order.lines" :key="i">
+              <span>{{ line.topic }} &times; {{ line.spaces }} <span class="order-muted">({{ line.location }})</span></span>
+              <span>{{ priceText(line.price === null ? null : line.price * line.spaces) }}</span>
+            </li>
+          </ul>
+          <div class="order-total"><span>Total</span><span>{{ priceText(order.total) }}</span></div>
+          <p v-if="order.orderId" class="order-muted">Order number {{ order.orderId }}</p>
+          <ul v-if="order.problems.length" class="order-problems">
+            <li v-for="(problem, i) in order.problems" :key="i">{{ problem }}</li>
+          </ul>
+        </article>
       </div>
 
       <!-- Short spoken messages for screen readers, e.g. "Maths added to cart" -->

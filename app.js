@@ -303,7 +303,52 @@ function checkPhone(raw, country) {
 }
 
 // ---------------------------------------------------------------------------
-// 6. The Vue app
+// 6. Order history (kept in this browser only)
+// Not part of the brief: every checkout attempt is saved here so the Orders
+// page can show what was booked, and what went wrong if something failed.
+// Stored in localStorage, which can be blocked; then it lasts for this visit.
+// ---------------------------------------------------------------------------
+const ORDERS_KEY = "after-school-orders";
+const OBJECT_ID = /^[0-9a-f]{24}$/i;
+
+// The saved list, or [] if there is none (or it can't be read).
+function loadOrderLog() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ORDERS_KEY) || "[]");
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
+// Save the list; false if the browser blocks storage.
+function saveOrderLog(list) {
+  try {
+    localStorage.setItem(ORDERS_KEY, JSON.stringify(list));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// "+44 •••••••789": only the last 3 digits are kept in the log.
+function maskPhone(dialCode, digits) {
+  return `+${dialCode} ${"•".repeat(Math.max(0, digits.length - 3))}${digits.slice(-3)}`;
+}
+
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
+
+// The error message from a failed API response, or a general one.
+async function errorFrom(res) {
+  try {
+    const body = await res.json();
+    if (body && typeof body.error === "string") return body.error;
+  } catch { /* not JSON */ }
+  return `The server replied with an error (${res.status}).`;
+}
+
+// ---------------------------------------------------------------------------
+// 7. The Vue app
 // ---------------------------------------------------------------------------
 const app = Vue.createApp({
   // State: values the page shows. Changing one updates the page automatically.
@@ -332,6 +377,12 @@ const app = Vue.createApp({
       pickerOpen: false,    // country list showing?
       countryQuery: "",     // text in the country search box
       activeIndex: 0,       // highlighted row in the country list
+      checkoutState: "idle", // "idle", "sending" or "done"
+      checkoutError: "",    // shown under the checkout button when it fails
+      confirmation: "",     // the "Order submitted" message
+      orderLog: loadOrderLog(), // checkout attempts, newest first
+      orderLogSaved: true,  // false if the browser blocks storage
+      confirmClear: false,  // showing "Are you sure?" for clearing the history
     };
   },
 
@@ -401,9 +452,17 @@ const app = Vue.createApp({
       return country ? `country-${country.region}` : null;
     },
 
-    // Checkout only works with something in the cart and valid details.
+    // Checkout only works with something in the cart, valid details, and
+    // not while an order is being sent.
     canCheckout() {
-      return this.cartCount > 0 && !!this.nameCheck.value && !!this.phoneCheck.value;
+      return this.cartCount > 0 && !!this.nameCheck.value && !!this.phoneCheck.value
+        && this.checkoutState !== "sending";
+    },
+
+    // "3 orders on this device"
+    orderLogSummary() {
+      const n = this.orderLog.length;
+      return `${n} ${n === 1 ? "order" : "orders"} on this device`;
     },
 
     // Screen-reader label for the cart button, e.g. "Cart, 3 spaces"
@@ -484,6 +543,7 @@ const app = Vue.createApp({
     // Add one space of a lesson to the cart, taking one off its spaces.
     addToCart(lesson) {
       if (!this.canAdd(lesson)) return;
+      this.resetCheckout(); // a new cart starts a new checkout
       lesson.spaceValue--;
       const item = this.cart.find((i) => i.key === lesson.key);
       if (item) item.spaces++;
@@ -514,6 +574,141 @@ const app = Vue.createApp({
     afterRemove(message) {
       this.announcement = message;
       if (this.cart.length === 0) this.page = "lessons";
+    },
+
+    // ---- Checkout: POST the order, then PUT each lesson's new spaces ----
+    async checkout() {
+      if (!this.canCheckout) return;
+      const items = this.cartItems;
+      const country = this.selectedCountry;
+      const name = this.nameCheck.value;
+      const phone = this.phoneCheck.value;
+
+      // What gets saved in the order history, whatever happens.
+      const record = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        time: new Date().toISOString(),
+        name,
+        phone: maskPhone(country.dialCode, phone.national),
+        lines: items.map((item) => ({
+          topic: item.lesson.topicText,
+          location: item.lesson.locationText,
+          spaces: item.spaces,
+          price: item.lesson.priceValue,
+        })),
+        total: this.cartTotal,
+        orderId: null,
+        status: "failed", // "ok", "partial" or "failed"
+        problems: [],
+      };
+
+      // Lessons without a real database id can't be ordered.
+      const missingId = items.find((item) => !OBJECT_ID.test(item.lesson._id || ""));
+      if (missingId) {
+        this.failCheckout(record, `${missingId.lesson.topicText} can't be ordered (it has no lesson id). Remove it and try again.`);
+        return;
+      }
+
+      this.checkoutState = "sending";
+      this.checkoutError = "";
+
+      // 1. POST /orders - save the order
+      try {
+        const res = await fetch(`${this.apiUrl}/orders`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name,
+            phoneRegion: country.region,
+            phone: phone.typed,
+            items: items.map((item) => ({ lessonId: item.lesson._id, spaces: item.spaces })),
+          }),
+        });
+        if (!res.ok) throw new Error(await errorFrom(res));
+        const saved = await res.json();
+        record.orderId = saved.orderId || null;
+      } catch (err) {
+        console.error("Order failed:", err);
+        this.failCheckout(record, err instanceof TypeError
+          ? "Couldn't reach the server. Check your connection and try again."
+          : err.message);
+        return;
+      }
+
+      // 2. PUT /lessons/:id - save each lesson's new number of spaces
+      const updates = await Promise.allSettled(items.map(async (item) => {
+        const res = await fetch(`${this.apiUrl}/lessons/${item.lesson._id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ space: item.lesson.spaceValue }),
+        });
+        if (!res.ok) throw new Error(await errorFrom(res));
+      }));
+      updates.forEach((update, i) => {
+        if (update.status === "rejected") {
+          console.error(`Updating spaces for ${items[i].lesson.topicText} failed:`, update.reason);
+          record.problems.push(`${items[i].lesson.topicText}: the remaining spaces couldn't be updated`);
+        }
+      });
+      record.status = record.problems.length ? "partial" : "ok";
+      this.addToLog(record);
+
+      // 3. Confirm, empty the cart and form, and reload the real spaces
+      this.confirmation = `Thank you, ${name}: ${this.cartSummary} ${this.cartCount === 1 ? "is" : "are"} booked.`;
+      this.cart = [];
+      this.name = "";
+      this.nameTouched = false;
+      this.phone = "";
+      this.phoneTouched = false;
+      this.checkoutState = "done";
+      this.announcement = "Order submitted";
+      this.loadLessons();
+    },
+
+    // Checkout didn't go through: show why, keep the cart, log it.
+    failCheckout(record, message) {
+      record.problems.push(message);
+      this.addToLog(record);
+      this.checkoutError = message;
+      this.checkoutState = "idle";
+    },
+
+    // Back to a fresh checkout form.
+    resetCheckout() {
+      if (this.checkoutState === "done") {
+        this.checkoutState = "idle";
+        this.confirmation = "";
+      }
+      this.checkoutError = "";
+    },
+
+    // After an order: back to the lessons.
+    backToLessons() {
+      this.resetCheckout();
+      this.page = "lessons";
+    },
+
+    // ---- Order history ----
+    addToLog(record) {
+      this.orderLog = [record, ...this.orderLog];
+      this.orderLogSaved = saveOrderLog(this.orderLog);
+    },
+
+    clearOrderLog() {
+      this.orderLog = [];
+      this.orderLogSaved = saveOrderLog([]);
+      this.confirmClear = false;
+    },
+
+    // "6 Dec 2026, 15:42"
+    orderTime(iso) {
+      return dateFormat.format(new Date(iso));
+    },
+
+    // Orders button: open the order history, or go back to the lessons.
+    toggleOrders() {
+      this.confirmClear = false;
+      this.page = this.page === "orders" ? "lessons" : "orders";
     },
 
     // Cart button: open the cart, or go back to the lessons if it's open.
@@ -801,6 +996,13 @@ const app = Vue.createApp({
       });
     },
     // [AI-GENERATED] end of toggleTheme.
+  },
+
+  // Leaving the cart page after an order clears the confirmation.
+  watch: {
+    page(newPage) {
+      if (newPage !== "cart") this.resetCheckout();
+    },
   },
 
   // Runs once, when the app has started.

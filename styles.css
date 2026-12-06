@@ -47,6 +47,8 @@
   --bad: #B3261E;
   --bad-border: #D92D27;
   --warn: #9A5B00;
+  --success-bg: #E7F4EC;
+  --success-text: #1E5B36;
 }
 
 :root[data-theme="dark"] {
@@ -86,6 +88,8 @@
   --bad: #FF8A80;
   --bad-border: #FF5A4F;
   --warn: #F5B94F;
+  --success-bg: #C8F0DE;
+  --success-text: #0F3D2B;
 }
 
 /* ---------------------------------------------------------------------------
@@ -281,6 +285,37 @@ input:focus-visible { outline-color: var(--main-text); }
   font-size: 17px; font-weight: 600;
 }
 .checkout-btn:disabled { background: var(--disabled-bg); color: var(--disabled-text); cursor: not-allowed; }
+
+/* Order confirmation (cart page) */
+.confirm-box {
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: var(--success-bg);
+  color: var(--success-text);
+  font-size: 15px;
+}
+
+/* Orders page */
+.clear-box { display: flex; flex-direction: column; gap: 8px; }
+.order-card {
+  max-width: 640px;
+  padding: 18px 20px;
+  border: 1px solid var(--field-border);
+  border-radius: 20px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.order-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.order-time { font-weight: 600; }
+.order-badge { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.order-badge--ok { background: var(--success-bg); color: var(--success-text); }
+.order-badge--partial { background: var(--warn); color: var(--main); }
+.order-badge--failed { background: var(--full); color: var(--full-text); }
+.order-who { margin: 0; color: var(--muted); font-size: 14px; }
+.order-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.order-lines li, .order-total { display: flex; justify-content: space-between; gap: 12px; }
+.order-total { padding-top: 8px; border-top: 1px solid var(--field-border); font-weight: 600; }
+.order-muted { margin: 0; color: var(--muted); font-size: 13px; }
+.order-problems { margin: 0; padding-left: 18px; color: var(--bad); font-size: 14px; }
 
 /* Loading / error / empty messages: centred in the white panel */
 .status {
