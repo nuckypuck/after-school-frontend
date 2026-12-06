@@ -73,6 +73,21 @@ function waveTimeFor(progress) {
   return bezierPoint(solveCurve(progress, y1, y2), x1, x2) * WAVE_MS;
 }
 
+// Is the element's box fully visible: inside the window and inside every
+// scrolling (or clipping) panel around it?
+function isFullyVisible(el, box, width, height) {
+  let top = 0, left = 0, bottom = height, right = width;
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    if (getComputedStyle(p).overflowY === "visible") continue;
+    const r = p.getBoundingClientRect();
+    top = Math.max(top, r.top); left = Math.max(left, r.left);
+    bottom = Math.min(bottom, r.bottom); right = Math.min(right, r.right);
+  }
+  const slack = 1; // ignore sub-pixel rounding
+  return box.top >= top - slack && box.bottom <= bottom + slack &&
+         box.left >= left - slack && box.right <= right + slack;
+}
+
 // Which part of each screen edge is inside a circle of radius r centred at
 // (cx, cy)? Returned as CSS clip-path insets that show only that part.
 function edgeInsets(r, cx, cy, width, height) {
@@ -95,7 +110,137 @@ function edgeInsets(r, cx, cy, width, height) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. The Vue app
+// 4. Lesson data: fallbacks
+// Each value shown on a card follows the same order:
+//   1. the actual data from the API
+//   2. if that is missing or broken, something formed from the data I do have
+//   3. if nothing can be formed, a clear "unavailable" message
+// ---------------------------------------------------------------------------
+
+// Shown (one picked at random) when the lessons take more than 3 seconds,
+// usually because the free Render server is waking up.
+const WAKE_MESSAGES = [
+  "Students need good sleep, so do we! Waking up...",
+  "Long night studying, give us a sec to wake up!",
+  "Just finishing our coffee, lessons on the way...",
+  "Hitting snooze one last time... nearly there!",
+  "The register is being taken, hang tight!",
+  "Sharpening pencils, back in a moment...",
+  "Free tier, early mornings. Waking the server up...",
+  "Five more minutes, Miss! (It's actually only a few seconds.)",
+];
+const SLOW_AFTER_MS = 3000;
+
+const priceFormat = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
+
+// A non-empty trimmed string, or null.
+function cleanText(value) {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+// A number from a number or a numeric string ("100" -> 100), or null.
+function cleanNumber(value) {
+  if (typeof value === "string" && value.trim() !== "") value = Number(value);
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+// Prepare one lesson from the API for display. The original fields are kept
+// as they are (later steps send them back to the API); the extra fields are
+// only for showing it.
+function prepareLesson(raw, index) {
+  const topic = cleanText(raw.topic);
+  const image = cleanText(raw.image);
+  const price = cleanNumber(raw.price);
+  const space = cleanNumber(raw.space);
+
+  // Icon sources, tried in order: the lesson's own image, then a file name
+  // formed from the subject (e.g. "Maths" -> maths.svg).
+  const iconSources = [];
+  if (image) iconSources.push(`${API_URL}/images/${encodeURIComponent(image)}`);
+  if (topic) {
+    const formed = `${API_URL}/images/${encodeURIComponent(topic.toLowerCase().replace(/\s+/g, "-"))}.svg`;
+    if (!iconSources.includes(formed)) iconSources.push(formed);
+  }
+
+  return {
+    ...raw,
+    key: cleanText(raw._id) || `lesson-${index}`,
+    topicText: topic || "Subject unavailable",
+    locationText: cleanText(raw.location) || "Location unavailable",
+    priceValue: price !== null && price >= 0 ? price : null,
+    spaceValue: space !== null && space >= 0 ? Math.floor(space) : null,
+    iconSources,
+    iconStep: 0, // which source is being tried; past the end = badge
+    // Last resort for the icon: first two letters of the subject, or "?"
+    badge: topic ? topic.slice(0, 2) : "?",
+    badgeLabel: topic ? `${topic} lesson icon` : "Lesson image unavailable",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 5. Lesson card reposition animation
+// [AI-GENERATED] Lesson card reposition animation code and math are written by an LLM.
+// When the window is resized and the grid changes its number of columns, the
+// cards jump to new places. This animates that jump ("FLIP"): remember where
+// each card was, let the browser lay out the new grid, then glide each card
+// from its old place and size to its new one.
+// ---------------------------------------------------------------------------
+const REFLOW_MS = 450;
+
+// Watch `container` (the white panel) and animate the cards inside it.
+// `isBusy()` returns true while something else (the theme wave) is animating.
+function watchCardReflow(container, isBusy) {
+  const lastSpot = new WeakMap(); // card -> where it was last time
+  let lastColumns = 0;
+
+  // Where a card sits on screen, from layout only (ignores any animation
+  // already running on it). The grid is position: relative, so offsets are
+  // measured from the grid's corner.
+  const spotOf = (card, gridBox) => ({
+    x: gridBox.left + card.offsetLeft + card.offsetWidth / 2, // centre
+    y: gridBox.top + card.offsetTop + card.offsetHeight / 2,
+    w: card.offsetWidth,
+    h: card.offsetHeight,
+  });
+
+  const update = () => {
+    const grid = container.querySelector(".lesson-grid");
+    if (!grid) { lastColumns = 0; return; }
+    const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+    const gridBox = grid.getBoundingClientRect();
+    const cards = [...grid.children];
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const animate = lastColumns && columns !== lastColumns && !reduceMotion && !isBusy();
+
+    cards.forEach((card) => {
+      const now = spotOf(card, gridBox);
+      const before = lastSpot.get(card);
+      lastSpot.set(card, now);
+      if (!animate || !before) return;
+
+      // The difference between the old place/size and the new one.
+      const dx = before.x - now.x;
+      const dy = before.y - now.y;
+      const sx = before.w / now.w;
+      const sy = before.h / now.h;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01) return;
+
+      card.getAnimations().forEach((a) => a.cancel()); // stop an earlier one
+      // Glide from the old place and size to the new one.
+      card.animate([
+        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+        { transform: "none" },
+      ], { duration: REFLOW_MS, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }); // fast start, gentle stop
+    });
+    lastColumns = columns;
+  };
+  new ResizeObserver(update).observe(container);
+  return update; // call it after the cards change, so their places are known
+}
+// [AI-GENERATED] end of reposition animation.
+
+// ---------------------------------------------------------------------------
+// 6. The Vue app
 // ---------------------------------------------------------------------------
 const app = Vue.createApp({
   // State: values the page shows. Changing one updates the page automatically.
@@ -105,6 +250,10 @@ const app = Vue.createApp({
       page: "lessons", // which page is showing: "lessons" or "cart"
       theme: document.documentElement.dataset.theme || "light", // "light" or "dark"
       waveRunning: false, // true while the theme wave is playing
+      lessons: [],          // lessons from the API, prepared by prepareLesson
+      loadState: "loading", // "loading", "slow", "error" or "ready"
+      loadError: "",        // message shown when loading fails
+      wakeMessage: "",      // the message shown while the server wakes up
     };
   },
 
@@ -118,6 +267,48 @@ const app = Vue.createApp({
 
   // Actions (button clicks etc.)
   methods: {
+    // GET /lessons from my API and show them.
+    async loadLessons() {
+      this.loadState = "loading";
+      const slowTimer = setTimeout(() => {
+        this.wakeMessage = WAKE_MESSAGES[Math.floor(Math.random() * WAKE_MESSAGES.length)];
+        if (this.loadState === "loading") this.loadState = "slow";
+      }, SLOW_AFTER_MS);
+
+      try {
+        const res = await fetch(`${this.apiUrl}/lessons`);
+        if (!res.ok) throw new Error(`The server replied with an error (${res.status}).`);
+        const data = await res.json();
+        if (!Array.isArray(data)) throw new Error("The server sent lessons in an unexpected format.");
+        this.lessons = data
+          .filter((item) => item && typeof item === "object")
+          .map(prepareLesson);
+        this.loadState = "ready";
+        this.$nextTick(() => this.measureCards && this.measureCards()); // note where the cards are
+      } catch (err) {
+        console.error("Loading lessons failed:", err);
+        // fetch itself fails (TypeError) when the server can't be reached at all
+        this.loadError = err instanceof TypeError
+          ? "Couldn't reach the lessons server. Check your connection and try again."
+          : `Couldn't load the lessons. ${err.message}`;
+        this.loadState = "error";
+      } finally {
+        clearTimeout(slowTimer);
+      }
+    },
+
+    // 100 -> "£100.00"
+    priceText(price) {
+      return price === null ? "Price unavailable" : priceFormat.format(price);
+    },
+
+    // 5 -> "5 spaces left", 1 -> "1 space left", 0 -> "Full"
+    spacesText(space) {
+      if (space === null) return "Spaces unavailable";
+      if (space === 0) return "Full";
+      return `${space} ${space === 1 ? "space" : "spaces"} left`;
+    },
+
     // Switch between light and dark, with a wave spreading out of the toggle.
     // [AI-GENERATED] Dark / Light Mode switch code and math are written by an LLM.
     toggleTheme(event) {
@@ -175,7 +366,9 @@ const app = Vue.createApp({
             coveredAt: waveTimeFor(Math.min(1, far / maxRadius)),            // fully covered
           };
         })
-        .filter(({ box }) => box.bottom > 0 && box.top < height && box.width > 0);
+        // Only elements fully in view: one half-scrolled out of its panel
+        // would be drawn uncut on top of everything during the wave.
+        .filter(({ el, box }) => box.width > 0 && isFullyVisible(el, box, width, height));
       targets.forEach(({ el }, i) => (el.style.viewTransitionName = `wave-${i}`));
 
       // ---- The four glowing screen edges, each on its own layer ----
@@ -235,10 +428,15 @@ const app = Vue.createApp({
         // the element's own corner). It bounces as the wave reaches it; the
         // old picture bounces with it so the two stay lined up, and is hidden
         // once the circle has covered the whole element.
+        // A springy bounce: a jump, then smaller and smaller wobbles.
+        const wobble = { easing: "ease-in-out" };
         const bounce = [
-          { transform: "translateY(0)" },
-          { transform: "translateY(-6px) scale(1.03)", offset: 0.35 },
-          { transform: "translateY(2px)", offset: 0.7 },
+          { transform: "translateY(0)", ...wobble },
+          { transform: "translateY(-8px) scale(1.035)", offset: 0.16, ...wobble },
+          { transform: "translateY(4px) scale(0.99)", offset: 0.34, ...wobble },
+          { transform: "translateY(-3px) scale(1.01)", offset: 0.52, ...wobble },
+          { transform: "translateY(1.5px)", offset: 0.68, ...wobble },
+          { transform: "translateY(-0.5px)", offset: 0.84, ...wobble },
           { transform: "translateY(0)" },
         ];
         targets.forEach(({ box, delay, coveredAt }, i) => {
@@ -249,7 +447,7 @@ const app = Vue.createApp({
           }, { duration: WAVE_MS, easing: WAVE_EASING, fill: "both" });
           animatePart(`::view-transition-old(wave-${i})`, { opacity: [1, 0] },
             { duration: 1, delay: coveredAt, fill: "both" });
-          const move = { duration: 380, easing: "ease-out", delay };
+          const move = { duration: 800, delay };
           animatePart(`::view-transition-new(wave-${i})`, bounce, move);
           animatePart(`::view-transition-old(wave-${i})`, bounce, move);
         });
@@ -268,6 +466,8 @@ const app = Vue.createApp({
   // Runs once, when the app has started.
   mounted() {
     console.info(`After-School Lessons: using API at ${this.apiUrl}`);
+    this.loadLessons();
+    this.measureCards = watchCardReflow(document.querySelector(".panel-main"), () => this.waveRunning);
   },
 });
 

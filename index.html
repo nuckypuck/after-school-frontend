@@ -67,9 +67,44 @@
       <h1 class="display">Lessons</h1>
     </aside>
 
-    <!-- Main panel: lesson list (comes in the next step) -->
+    <!-- Main panel: lesson list -->
     <main class="panel-main">
-      <p class="status" role="status">Lessons will appear here. Using API: {{ apiLabel }}</p>
+
+      <!-- Loading / error / empty messages (read out by screen readers) -->
+      <div class="status" role="status" aria-live="polite">
+        <template v-if="loadState === 'loading'">Loading lessons...</template>
+        <template v-else-if="loadState === 'slow'">{{ wakeMessage }}</template>
+        <template v-else-if="loadState === 'error'">
+          <p class="status-text">{{ loadError }}</p>
+          <button type="button" class="retry-btn" @click="loadLessons">Try again</button>
+        </template>
+        <template v-else-if="lessons.length === 0">No lessons are available right now.</template>
+      </div>
+
+      <!-- Lesson cards: one per lesson, made by v-for -->
+      <div class="lesson-grid" v-if="loadState === 'ready'">
+        <article class="lesson-card" v-for="lesson in lessons" :key="lesson.key" data-wave>
+          <div class="lesson-top">
+            <!-- Image from my back-end; if it fails, the next source is tried,
+                 then a badge made from the subject's first letters -->
+            <img v-if="lesson.iconStep < lesson.iconSources.length"
+                 class="lesson-icon"
+                 :src="lesson.iconSources[lesson.iconStep]"
+                 :alt="lesson.topicText + ' lesson icon'"
+                 width="48" height="48" decoding="async"
+                 @error="lesson.iconStep++">
+            <span v-else class="lesson-icon lesson-icon--badge" role="img"
+                  :aria-label="lesson.badgeLabel">{{ lesson.badge }}</span>
+            <span class="lesson-spaces">{{ spacesText(lesson.spaceValue) }}</span>
+          </div>
+          <div>
+            <h2 class="lesson-topic">{{ lesson.topicText }}</h2>
+            <p class="lesson-location">{{ lesson.locationText }}</p>
+          </div>
+          <p class="lesson-price">{{ priceText(lesson.priceValue) }}</p>
+        </article>
+      </div>
+
     </main>
 
   </div>

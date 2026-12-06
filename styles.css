@@ -25,6 +25,11 @@
   --accent: #D92D27;
   --accent-text: #FFFFFF;
   --sweep: #D92D27;                    /* colour of the line in the theme sweep */
+  --card: #3A3230;
+  --card-text: #FFFFFF;
+  --card-muted: #D6CCC8;
+  --badge-bg: #E8452C;
+  --badge-text: #FFFFFF;
 }
 
 :root[data-theme="dark"] {
@@ -42,6 +47,11 @@
   --accent: #FFFFFF;
   --accent-text: #111111;
   --sweep: #B8860B;     /* wave glow: dark gold, visible on the cream border */
+  --card: #1B1B1B;
+  --card-text: #FFFFFF;
+  --card-muted: #ABABAB;
+  --badge-bg: #CFE0FB;
+  --badge-text: #111111;
 }
 
 /* ---------------------------------------------------------------------------
@@ -51,7 +61,7 @@
 
 body {
   margin: 0;
-  padding: 40px 32px;
+  padding: 0;
   background: var(--page-bg);
   color: var(--main-text);
   font-family: var(--font-body);
@@ -76,24 +86,26 @@ body {
       corner you see the card behind it - never a square edge.
    --------------------------------------------------------------------------- */
 .shell {
-  max-width: 1400px;
-  min-height: calc(100vh - 80px);
-  margin: 0 auto;
+  height: 100vh;                       /* exactly the window: the page itself never scrolls */
+  height: 100dvh;                      /* (phones: the visible height, not counting browser bars) */
+  overflow: hidden;
   display: flex;
   align-items: stretch;
-  border-radius: 36px;
   background: var(--rail);
 }
 
 .rail {
   flex: 0 0 88px;
-  padding: 28px 0;
+  padding: clamp(12px, 3.5vh, 28px) 0;  /* spacing shrinks on short windows */
   color: var(--rail-text);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 22px;
+  gap: clamp(8px, 2.5vh, 22px);
+  overflow-y: auto;                    /* last resort on very short windows */
+  scrollbar-width: none;
 }
+.rail > * { flex-shrink: 0; }
 .rail-logo { width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--accent); }
 .rail-spacer { flex: 1; }
 .rail-btn {
@@ -112,9 +124,10 @@ body {
 .stage {
   flex: 1 1 auto;
   min-width: 0;
+  min-height: 0;
   display: flex;
   align-items: stretch;
-  border-radius: 36px;
+  border-radius: 36px 0 0 36px;        /* square where it meets the window edge */
   background: var(--mid);
 }
 
@@ -124,18 +137,75 @@ body {
   padding: 36px 30px;
   color: var(--mid-text);
   display: flex; flex-direction: column; gap: 26px;
+  overflow-y: auto;                    /* scrolls on its own */
 }
 
 .panel-main {
   flex: 1 1 auto;
   min-width: 0;
+  display: flex; flex-direction: column;
   padding: 32px 40px 40px;
-  border-radius: 36px;
+  border-radius: 36px 0 0 36px;
+  overflow-y: auto;                    /* the lessons scroll on their own; the rail stays put */
   background: var(--main);
   color: var(--main-text);
 }
 
-.status { margin: 0; color: var(--muted); }
+/* Loading / error / empty messages: centred in the white panel */
+.status {
+  flex: 1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 18px;
+  font-weight: 600;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 16px;
+  text-align: center;
+}
+.status:empty { display: none; }
+.status-text { margin: 0; }
+.retry-btn {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 16px;                     /* keeps its size; the message above is bigger */
+  font-weight: 600;
+}
+
+/* Lesson cards */
+.lesson-grid {
+  position: relative;                  /* card positions are measured from here (split/join animation) */
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
+}
+.lesson-card {
+  padding: 18px;
+  border-radius: 22px;
+  background: var(--card);
+  color: var(--card-text);
+  display: flex; flex-direction: column; gap: 14px;
+}
+.lesson-top { display: flex; justify-content: space-between; align-items: flex-start; }
+.lesson-icon {
+  width: 48px; height: 48px;           /* fixed size: no jump when images load */
+  flex: none;
+  border-radius: 12px;
+}
+.lesson-icon--badge {
+  border-radius: 50%;
+  background: var(--badge-bg);
+  color: var(--badge-text);
+  font: 500 16px var(--font-display);
+  display: flex; align-items: center; justify-content: center;
+}
+.lesson-spaces { font-size: 13px; color: var(--card-muted); }
+.lesson-topic { margin: 0; font: 400 24px/1.2 var(--font-display); }
+.lesson-location { margin: 2px 0 0; font-size: 14px; color: var(--card-muted); }
+.lesson-price { margin: auto 0 0; font: 400 22px var(--font-display); }
 
 /* ---------------------------------------------------------------------------
    4. Theme wave (light <-> dark)
@@ -174,11 +244,13 @@ body {
    5. Narrow screens: the cards stack; the rail becomes a top bar
    --------------------------------------------------------------------------- */
 @media (max-width: 900px) {
-  body { padding: 12px; }
-  .shell { flex-direction: column; min-height: 0; border-radius: 24px; }
+  .shell { flex-direction: column; }
   .rail, .stage, .panel-mid, .panel-main { flex: none; }  /* sizes came from the row layout */
   .rail { flex-direction: row; padding: 12px 18px; }
-  .stage { flex-direction: column; border-radius: 24px; }
-  .panel-mid { min-width: 0; padding: 28px 22px; }
-  .panel-main { padding: 24px 18px; border-radius: 24px; }
+  .rail { overflow: visible; }
+  /* The top bar stays put; both panels scroll together underneath it */
+  .stage { flex: 1 1 auto; flex-direction: column; overflow-y: auto; border-radius: 24px 24px 0 0; }
+  .panel-mid { min-width: 0; padding: 28px 22px; overflow: visible; }
+  .panel-main { flex: 1 0 auto; padding: 24px 18px; overflow: visible; border-radius: 24px 24px 0 0; }
+  .status { min-height: 240px; }
 }
