@@ -49,7 +49,10 @@
   --warn: #9A5B00;
   --success-bg: #E7F4EC;
   --success-text: #1E5B36;
-  --search-border: #141414;
+  --control-border: #141414;          /* outline of buttons and text boxes */
+  --tile-muted: #D2C9C5;
+  --avatar-bg: #D92D27;
+  --avatar-text: #FFFFFF;
   --mark-bg: color-mix(in srgb, #F5B94F 55%, transparent);
 }
 
@@ -92,7 +95,10 @@
   --warn: #F5B94F;
   --success-bg: #C8F0DE;
   --success-text: #0F3D2B;
-  --search-border: #5A5A5A;
+  --control-border: #5A5A5A;
+  --tile-muted: #B5B5B5;
+  --avatar-bg: #C8F0DE;
+  --avatar-text: #0F3D2B;
   --mark-bg: color-mix(in srgb, #F5B94F 40%, transparent);
 }
 
@@ -202,7 +208,7 @@ input:focus-visible { outline-color: var(--main-text); }
 .chip {
   min-height: 36px;
   padding: 0 14px;
-  border: 1px solid var(--chip-border);
+  border: 1px solid var(--control-border);
   border-radius: 10px;
   background: transparent;
   color: var(--mid-text);
@@ -224,7 +230,7 @@ input:focus-visible { outline-color: var(--main-text); }
   width: 100%;
   min-height: 52px;
   padding: 0 18px;
-  border: 1px solid var(--field-border);
+  border: 1px solid var(--control-border);
   border-radius: 16px;
   background: transparent;
   color: var(--main-text);
@@ -261,7 +267,7 @@ input:focus-visible { outline-color: var(--main-text); }
   width: 100%;
   min-height: 44px;
   padding: 0 14px;
-  border: 1px solid var(--field-border);
+  border: 1px solid var(--control-border);
   border-radius: 12px;
   background: transparent;
   color: var(--main-text);
@@ -366,6 +372,39 @@ input:focus-visible { outline-color: var(--main-text); }
   font-size: 11px; font-weight: 600; line-height: 18px; text-align: center;
 }
 
+/* Teachers (middle panel) */
+.teacher-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.teacher-tile {
+  min-height: 92px;
+  padding: 12px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--tile);
+  color: #FFFFFF;
+  text-align: left;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+}
+.teacher-tile.on { box-shadow: 0 0 0 2px var(--mid), 0 0 0 4px var(--mid-text); }
+.teacher-top { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--tile-muted); }
+.teacher-initials {
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  background: var(--avatar-bg);
+  color: var(--avatar-text);
+  font-size: 11px; font-weight: 600;
+  display: flex; align-items: center; justify-content: center;
+}
+.teacher-last { font: 400 17px var(--font-display); }
+.teacher-count { font-size: 12px; color: var(--tile-muted); }
+
+/* Chosen-teacher line (lessons page) */
+.teacher-banner {
+  margin-bottom: 20px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.teacher-banner-text { margin: 0; font-weight: 600; }
+.teacher-banner .chip { color: var(--main-text); }
+
 /* Search box (top of the lessons page) */
 .search { margin-bottom: 20px; }
 .search-box {
@@ -373,7 +412,7 @@ input:focus-visible { outline-color: var(--main-text); }
   display: flex; align-items: center; gap: 10px;
   min-height: 48px;
   padding: 0 8px 0 16px;
-  border: 1px solid var(--search-border);
+  border: 1px solid var(--control-border);
   border-radius: 14px;
   color: var(--main-text);
 }
@@ -429,7 +468,7 @@ mark { padding: 0 1px; border-radius: 3px; background: var(--mark-bg); color: in
   margin-top: auto;
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
 }
-.lesson-price { margin: 0; font: 400 22px var(--font-display); }
+.lesson-price { margin: 0; min-width: 0; font: 400 22px var(--font-display); }
 .add-btn {
   min-height: 40px;
   padding: 0 16px;
@@ -438,6 +477,8 @@ mark { padding: 0 1px; border-radius: 3px; background: var(--mark-bg); color: in
   background: var(--button-bg);
   color: var(--button-text);
   font-size: 14px; font-weight: 600;
+  white-space: nowrap;                 /* "Add to cart" always on one line */
+  flex: none;
 }
 .add-btn:disabled { background: var(--disabled-bg); color: var(--disabled-text); cursor: not-allowed; }
 

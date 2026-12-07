@@ -424,16 +424,31 @@ const app = Vue.createApp({
       searchedFor: "",      // the text the current results are for
       suggestOpen: false,   // autocomplete list showing?
       suggestIndex: -1,     // highlighted suggestion (-1 = none)
+      teachers: [],         // from GET /teachers
+      teachersState: "loading", // "loading", "ready" or "error"
+      teacherId: null,      // the chosen teacher, or null for all lessons
+      teacherKeys: null,    // keys of the chosen teacher's lessons
+      teacherState: "idle", // "idle", "loading", "done" or "fallback"
     };
   },
 
   // Values worked out from the state.
   computed: {
     // The cards to show: the sorted lessons, or only the matches when searching.
+    // Only one filter applies at a time: a search or a chosen teacher.
     visibleLessons() {
-      if (this.searchKeys === null) return this.sortedLessons;
-      const keys = new Set(this.searchKeys);
+      const filter = this.searchKeys !== null ? this.searchKeys
+        : this.teacherId !== null && this.teacherKeys !== null ? this.teacherKeys
+        : null;
+      if (filter === null) return this.sortedLessons;
+      const keys = new Set(filter);
       return this.sortedLessons.filter((lesson) => keys.has(lesson.key));
+    },
+
+    // "Mathew Matics"
+    chosenTeacherName() {
+      const teacher = this.teachers.find((t) => t.id === this.teacherId);
+      return teacher ? `${teacher.first} ${teacher.last}` : "";
     },
 
     // Line under the search box.
@@ -862,6 +877,96 @@ const app = Vue.createApp({
       }
     },
 
+    // ---- Teachers ----
+    // Loads every teacher from the back-end (GET /teachers).
+    async loadTeachers() {
+      this.teachersState = "loading";
+      try {
+        const res = await fetch(`${this.apiUrl}/teachers`);
+        if (!res.ok) throw new Error(await errorFrom(res));
+        const data = await res.json();
+        if (!Array.isArray(data)) throw new Error("The server sent teachers in an unexpected format.");
+        this.teachers = data
+          .filter((t) => t && typeof t._id === "string")
+          .map((t) => {
+            const first = cleanText(t.firstName) || "";
+            const last = cleanText(t.lastName) || "";
+            return {
+              id: t._id,
+              first,
+              last,
+              initials: (first[0] || "") + (last.replace(/^[A-Z]\. /, "")[0] || ""), // "Rook E. Mistake" -> RM
+              lessonIds: Array.isArray(t.lessonIds) ? t.lessonIds.map(String) : [],
+            };
+          });
+        this.teachersState = "ready";
+      } catch (err) {
+        console.error("Loading teachers failed:", err);
+        this.teachersState = "error";
+      }
+    },
+
+    // Loads one teacher's lessons (GET /teachers/:id/lessons) and returns
+    // their keys. Remembered for the visit, and shared if already loading.
+    teacherLessons(teacher) {
+      if (!this.teacherCache.has(teacher.id)) {
+        const request = fetch(`${this.apiUrl}/teachers/${teacher.id}/lessons`)
+          .then(async (res) => {
+            if (!res.ok) throw new Error(await errorFrom(res));
+            const data = await res.json();
+            if (!data || !Array.isArray(data.lessons)) throw new Error("The server sent a teacher's lessons in an unexpected format.");
+            return data.lessons.map((l) => l._id).filter(Boolean);
+          })
+          .catch((err) => {
+            this.teacherCache.delete(teacher.id); // let the next try ask again
+            throw err;
+          });
+        this.teacherCache.set(teacher.id, request);
+      }
+      return this.teacherCache.get(teacher.id);
+    },
+
+    // Hovering or tabbing to a tile starts loading early, so the click is instant.
+    prefetchTeacher(teacher) {
+      this.teacherLessons(teacher).catch(() => { /* handled when clicked */ });
+    },
+
+    // Show only this teacher's lessons (clicking the chosen one again shows all).
+    async chooseTeacher(teacher) {
+      if (this.teacherId === teacher.id) {
+        this.clearTeacher();
+        return;
+      }
+      this.searchText = ""; // one filter at a time
+      this.teacherId = teacher.id;
+      this.teacherKeys = null;
+      this.teacherState = "loading";
+      try {
+        const keys = await this.teacherLessons(teacher);
+        if (this.teacherId !== teacher.id) return; // another teacher was chosen meanwhile
+        this.teacherKeys = keys;
+        this.teacherState = "done";
+      } catch (err) {
+        if (this.teacherId !== teacher.id) return;
+        console.error("Loading the teacher's lessons failed:", err);
+        // Backup: the lesson ids already in the teachers list.
+        this.teacherKeys = teacher.lessonIds;
+        this.teacherState = "fallback";
+      }
+      this.announcement = `Showing ${this.teacherKeys.length} lessons taught by ${this.chosenTeacherName}`;
+    },
+
+    clearTeacher() {
+      this.teacherId = null;
+      this.teacherKeys = null;
+      this.teacherState = "idle";
+    },
+
+    // 2 -> "2 lessons", 1 -> "1 lesson"
+    lessonCountText(n) {
+      return `${n} ${n === 1 ? "lesson" : "lessons"}`;
+    },
+
     // ---- Order history ----
     addToLog(record) {
       this.orderLog = [record, ...this.orderLog];
@@ -1178,6 +1283,7 @@ const app = Vue.createApp({
     searchText(text) {
       clearTimeout(this.searchTimer);
       const query = text.trim();
+      if (query) this.clearTeacher(); // one filter at a time
       if (!query) {
         if (this.searchController) this.searchController.abort();
         this.searchKeys = null;
@@ -1200,9 +1306,11 @@ const app = Vue.createApp({
     this.searchCache = new Map(); // search text -> matching lesson keys
     this.searchTimer = null;
     this.searchController = null;
+    this.teacherCache = new Map(); // teacher id -> promise of their lesson keys
 
     this.loadLessons();
     this.loadCountries();
+    this.loadTeachers();
   },
 });
 

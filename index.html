@@ -99,6 +99,30 @@
                   @click="setSort(sortKey, 'desc')">Descending <span aria-hidden="true">&darr;</span></button>
         </div>
       </div>
+
+      <!-- Teachers: choose one to see only the lessons they teach -->
+      <div class="teachers">
+        <p class="control-label" id="teachers-label">Teachers</p>
+        <p v-if="teachersState === 'loading'" class="cart-summary">Loading teachers...</p>
+        <div v-else-if="teachersState === 'error'" class="clear-box">
+          <p class="cart-summary">Couldn't load teachers.</p>
+          <div class="chip-row"><button type="button" class="chip" @click="loadTeachers">Try again</button></div>
+        </div>
+        <div v-else class="teacher-grid" role="group" aria-labelledby="teachers-label">
+          <button v-for="teacher in teachers" :key="teacher.id" type="button"
+                  class="teacher-tile" :class="{ on: teacherId === teacher.id }"
+                  :aria-pressed="teacherId === teacher.id"
+                  :aria-label="teacher.first + ' ' + teacher.last + ', ' + lessonCountText(teacher.lessonIds.length)"
+                  @click="chooseTeacher(teacher)" @mouseenter="prefetchTeacher(teacher)" @focus="prefetchTeacher(teacher)">
+            <span class="teacher-top">
+              {{ teacher.first }}
+              <span class="teacher-initials" aria-hidden="true">{{ teacher.initials }}</span>
+            </span>
+            <span class="teacher-last">{{ teacher.last }}</span>
+            <span class="teacher-count">{{ lessonCountText(teacher.lessonIds.length) }}</span>
+          </button>
+        </div>
+      </div>
       </div>
 
       <!-- ===== Cart page: every lesson in the cart ===== -->
@@ -183,6 +207,16 @@
           </ul>
         </div>
         <p id="search-status" class="field-hint search-status" role="status" aria-live="polite">{{ searchStatus }}</p>
+      </div>
+
+      <!-- The chosen teacher, with a way back to every lesson -->
+      <div v-if="teacherId" class="teacher-banner" role="status">
+        <p class="teacher-banner-text">
+          <template v-if="teacherState === 'loading'">Loading lessons taught by {{ chosenTeacherName }}...</template>
+          <template v-else>Lessons taught by {{ chosenTeacherName }} ({{ teacherKeys ? teacherKeys.length : 0 }})</template>
+          <span v-if="teacherState === 'fallback'" class="field-hint"> Couldn't reach the server – showing this teacher's lessons from this page.</span>
+        </p>
+        <button type="button" class="chip" @click="clearTeacher">&times; Show all lessons</button>
       </div>
 
       <!-- Loading / error / empty messages (read out by screen readers) -->
